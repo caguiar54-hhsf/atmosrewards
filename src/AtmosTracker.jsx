@@ -349,7 +349,8 @@ const pointsDelta = (t) =>
     ? -(t.redeemPoints || 0)
     : (t.flightPoints || 0) + (t.bonusPoints || 0) + (t.nonStatusPoints || 0);
 // Award bookings (sign "redeem") can also earn status points, and only status points.
-const statusDelta = (t) => (t.statusUnconfirmed ? 0 : t.statusPoints || 0);
+// Status points on an upcoming (not yet taken) trip stay out until it is confirmed.
+const statusDelta = (t) => (t.statusUnconfirmed || t.planned ? 0 : t.statusPoints || 0);
 
 // Simple CSV parser: header row + comma-separated values. Handles quoted fields (for
 // descriptions that might contain a comma) but assumes no embedded newlines in a field.
@@ -1284,13 +1285,14 @@ export default function AtmosTracker({
 
   // "Planned" entries are upcoming trips logged ahead of time — they never count toward
   // balance, lifetime miles, totals, status, or charts until confirmed as flown.
-  const confirmedTransactions = useMemo(() => transactions.filter((t) => !t.planned), [transactions]);
+  // Exception: planned award bookings stay in, since their points left the account at booking; only their status points wait.
+  const confirmedTransactions = useMemo(() => transactions.filter((t) => !t.planned || t.sign === "redeem"), [transactions]);
   const plannedTransactions = useMemo(() => transactions.filter((t) => t.planned), [transactions]);
   const reviewTransactions = useMemo(() => transactions.filter((t) => t.statusUnconfirmed && !t.planned), [transactions]);
   const upcomingTotals = useMemo(
     () => ({
-      pts: plannedTransactions.reduce((s, t) => s + pointsDelta(t), 0),
-      sp: plannedTransactions.reduce((s, t) => s + statusDelta(t), 0),
+      pts: plannedTransactions.reduce((s, t) => s + (t.sign === "redeem" ? 0 : pointsDelta(t)), 0),
+      sp: plannedTransactions.reduce((s, t) => s + (t.statusPoints || 0), 0),
     }),
     [plannedTransactions]
   );
@@ -1692,7 +1694,7 @@ function buildYearMonthGroups(source) {
       );
     }
     const total = pointsDelta(t);
-    const sp = statusDelta(t);
+    const sp = t.statusPoints || 0;
     return (
       <div key={t.id} className="planned-card">
         <div className="tx-date">{fmtDate(t.date)}</div>
@@ -3825,7 +3827,7 @@ function ActivityEditor({ onSave, onCancel, initial, trips = [], existingTransac
     bonusPoints: sign === "earn" ? bp : 0,
     statusPoints: sp,
     redeemPoints: sign === "redeem" ? rp : 0,
-    planned: sign === "earn" ? planned : false,
+    planned,
     notes: notes.trim(),
     tripId: tripChoice === "none" || tripChoice === "new" ? null : tripChoice,
     ...(tripChoice === "new" && newTripName.trim() ? { __newTripName: newTripName.trim() } : {}),
@@ -3855,12 +3857,10 @@ function ActivityEditor({ onSave, onCancel, initial, trips = [], existingTransac
           <input type="radio" checked={sign === "redeem"} onChange={() => setSign("redeem")} /> Redeemed
         </label>
       </div>
-      {sign === "earn" && (
-        <label className="field-inline">
-          <input type="checkbox" checked={planned} onChange={(e) => setPlanned(e.target.checked)} />
-          This is an upcoming trip (not yet flown)
-        </label>
-      )}
+      <label className="field-inline">
+        <input type="checkbox" checked={planned} onChange={(e) => setPlanned(e.target.checked)} />
+        This is an upcoming trip (not yet flown)
+      </label>
       <label className="field">
         <span>Description</span>
         <input
@@ -4014,7 +4014,7 @@ function ActivityEditor({ onSave, onCancel, initial, trips = [], existingTransac
       <div className="preview-row">
         Total: <strong className={totalPreview >= 0 ? "pos" : "neg"}>{totalPreview >= 0 ? "+" : ""}{totalPreview.toLocaleString()} pts</strong>
         {sp > 0 && <span className="preview-sp"> &middot; +{sp.toLocaleString()} status pts</span>}
-        {planned && <span className="preview-sp"> &middot; not counted until confirmed</span>}
+        {planned && <span className="preview-sp"> &middot; {sign === "redeem" ? "status points count once confirmed" : "not counted until confirmed"}</span>}
       </div>
 
       {dupWarning && (
