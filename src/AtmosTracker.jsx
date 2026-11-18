@@ -313,7 +313,7 @@ function transactionsToCSV(transactions) {
       quoteField(t.description),
       t.sign === "redeem" ? 0 : t.flightPoints || 0,
       t.sign === "redeem" ? 0 : (t.bonusPoints || 0) + (t.nonStatusPoints || 0),
-      t.sign === "redeem" ? 0 : t.statusPoints || 0,
+      t.statusPoints || 0,
       t.sign === "redeem" ? t.redeemPoints || 0 : 0,
       quoteField(t.notes),
     ].join(",");
@@ -348,7 +348,8 @@ const pointsDelta = (t) =>
   t.sign === "redeem"
     ? -(t.redeemPoints || 0)
     : (t.flightPoints || 0) + (t.bonusPoints || 0) + (t.nonStatusPoints || 0);
-const statusDelta = (t) => (t.sign === "redeem" || t.statusUnconfirmed ? 0 : t.statusPoints || 0);
+// Award bookings (sign "redeem") can also earn status points, and only status points.
+const statusDelta = (t) => (t.statusUnconfirmed ? 0 : t.statusPoints || 0);
 
 // Simple CSV parser: header row + comma-separated values. Handles quoted fields (for
 // descriptions that might contain a comma) but assumes no embedded newlines in a field.
@@ -434,7 +435,7 @@ function csvRowToTx(row) {
         sign: "redeem",
         flightPoints: 0,
         bonusPoints: 0,
-        statusPoints: 0,
+        statusPoints: rawStatus,
         redeemPoints: Math.abs(rawTotal || rawPoints),
       };
     }
@@ -468,7 +469,7 @@ function csvRowToTx(row) {
     sign,
     flightPoints: sign === "earn" ? num(row.flightpoints) : 0,
     bonusPoints: sign === "earn" ? num(row.bonuspoints) : 0,
-    statusPoints: sign === "earn" ? num(row.statuspoints) : 0,
+    statusPoints: num(row.statuspoints),
     redeemPoints: sign === "redeem" ? redeemPoints : 0,
     notes: row.notes || "",
   };
@@ -1426,7 +1427,9 @@ export default function AtmosTracker({
     return {
       flight: earned.reduce((s, t) => s + (t.flightPoints || 0), 0),
       bonus: earned.reduce((s, t) => s + (t.bonusPoints || 0) + (t.nonStatusPoints || 0), 0),
-      status: earned.reduce((s, t) => s + (t.statusPoints || 0), 0),
+      status: confirmedTransactions
+        .filter((t) => viewYear === "all" || (isValidISODate(t.date) && yearOf(t.date) === viewYear))
+        .reduce((s, t) => s + (t.statusPoints || 0), 0),
     };
   }, [confirmedTransactions, viewYear]);
 
@@ -3722,7 +3725,10 @@ function ActivityRow({ t, expanded, onToggleExpand, onEdit, onDelete, selectMode
       {t.notes && <div className="expanded-notes">{t.notes}</div>}
       <div className="expanded-breakdown">
         {t.sign === "redeem" ? (
-          <span className="expanded-pill">Redeemed {Math.abs(total).toLocaleString()} pts</span>
+          <>
+            <span className="expanded-pill">Redeemed {Math.abs(total).toLocaleString()} pts</span>
+            {!!t.statusPoints && <span className="expanded-pill">Status: {t.statusPoints.toLocaleString()} sp</span>}
+          </>
         ) : (
           <>
             {!!t.flightPoints && <span className="expanded-pill">Flight: {t.flightPoints.toLocaleString()} pts</span>}
@@ -3817,7 +3823,7 @@ function ActivityEditor({ onSave, onCancel, initial, trips = [], existingTransac
     sign,
     flightPoints: sign === "earn" ? fp : 0,
     bonusPoints: sign === "earn" ? bp : 0,
-    statusPoints: sign === "earn" ? sp : 0,
+    statusPoints: sp,
     redeemPoints: sign === "redeem" ? rp : 0,
     planned: sign === "earn" ? planned : false,
     notes: notes.trim(),
@@ -3976,16 +3982,28 @@ function ActivityEditor({ onSave, onCancel, initial, trips = [], existingTransac
           </label>
         </>
       ) : (
-        <label className="field">
-          <span>Points redeemed</span>
-          <input
-            type="number"
-            min="0"
-            value={redeemPoints}
-            onChange={(e) => setRedeemPoints(e.target.value)}
-            placeholder="20000"
-          />
-        </label>
+        <>
+          <label className="field">
+            <span>Points redeemed</span>
+            <input
+              type="number"
+              min="0"
+              value={redeemPoints}
+              onChange={(e) => setRedeemPoints(e.target.value)}
+              placeholder="20000"
+            />
+          </label>
+          <label className="field">
+            <span>Status pts earned (award bookings earn status points only)</span>
+            <input
+              type="number"
+              min="0"
+              value={statusPoints}
+              onChange={(e) => setStatusPoints(e.target.value)}
+              placeholder="0"
+            />
+          </label>
+        </>
       )}
 
       <label className="field">
@@ -3995,7 +4013,7 @@ function ActivityEditor({ onSave, onCancel, initial, trips = [], existingTransac
 
       <div className="preview-row">
         Total: <strong className={totalPreview >= 0 ? "pos" : "neg"}>{totalPreview >= 0 ? "+" : ""}{totalPreview.toLocaleString()} pts</strong>
-        {sign === "earn" && sp > 0 && <span className="preview-sp"> &middot; +{sp.toLocaleString()} status pts</span>}
+        {sp > 0 && <span className="preview-sp"> &middot; +{sp.toLocaleString()} status pts</span>}
         {planned && <span className="preview-sp"> &middot; not counted until confirmed</span>}
       </div>
 
