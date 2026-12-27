@@ -358,7 +358,7 @@ body { margin: 0; background: var(--bg); }
 .app-root input[list]::-webkit-calendar-picker-indicator { display: none !important; }
 .code-field-end { text-align: right; }
 .code-field-end input { text-align: right; }
-.pass-fields { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 0.5fr); gap: 16px; padding: 0 20px 10px; }
+.pass-fields { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr) minmax(0, 0.45fr) minmax(0, 0.6fr); gap: 10px; padding: 0 20px 10px; }
 .pass-fields label { display: flex; flex-direction: column; min-width: 0; }
 .pass-fields input { height: 40px; font-size: 21px; }
 .pass-fields input[type="date"] { appearance: none; -webkit-appearance: none; text-align: left; }
@@ -509,7 +509,7 @@ body { margin: 0; background: var(--bg); }
 .leg-points { display: flex; align-items: center; gap: 4px; font-family: var(--figures); font-weight: 600; font-size: 21px; }
 .leg-points svg { color: var(--p-muted); margin-right: -4px; }
 .leg .pass-tag { display: block; margin: -4px 0 4px; font-size: 14px; }
-.leg-fields { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 0.5fr); gap: 14px; }
+.leg-fields { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr) minmax(0, 0.45fr) minmax(0, 0.6fr); gap: 10px; }
 .leg-fields label { display: flex; flex-direction: column; min-width: 0; }
 .leg-fields span { font-size: 13px; color: var(--p-muted); }
 .app-root .leg-fields input { height: 34px; font-family: var(--body); font-size: 16px; font-weight: 600; }

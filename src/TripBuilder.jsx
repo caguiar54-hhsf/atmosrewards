@@ -62,7 +62,7 @@ function homeAirport(trips, transactions) {
 }
 
 let nextKey = 1;
-const makeLeg = (leg) => ({ key: nextKey++, date: "", flightNumber: "", fareClass: "", distance: 0, points: null, ...leg });
+const makeLeg = (leg) => ({ key: nextKey++, date: "", flightNumber: "", fareClass: "", seat: "", distance: 0, points: null, ...leg });
 
 export default function TripBuilder({ initialTripId, trips, transactions, today, onSave, onClose, onOther }) {
   const [tripId, setTripId] = useState(initialTripId); // "new", "" for none, or a trip's id
@@ -221,6 +221,7 @@ export default function TripBuilder({ initialTripId, trips, transactions, today,
     );
 
     let changed = 0;
+    let seatsAdded = false;
     const next = [];
     found.legs.forEach((l) => {
       const saved = pairs.get(l);
@@ -232,13 +233,16 @@ export default function TripBuilder({ initialTripId, trips, transactions, today,
       }
       const moved = saved.origin !== l.origin || saved.destination !== l.destination;
       const differs = moved || saved.date !== l.date || (l.flightNumber && saved.flightNumber !== l.flightNumber);
-      if (differs) changed++;
+      const seatMoved = !!l.seat && !!saved.seat && saved.seat !== l.seat;
+      if (differs || seatMoved) changed++;
+      if (l.seat && !saved.seat) seatsAdded = true;
       next.push(
         makeLeg({
           ...l,
           id: saved.id,
           fareClass: l.fareClass || saved.fareClass || "",
-          tag: differs ? `Was ${saved.origin} to ${saved.destination}${saved.date !== l.date ? `, ${shortDate(saved.date)}` : ""}` : "",
+          seat: l.seat || saved.seat || "",
+          tag: differs ? `Was ${saved.origin} to ${saved.destination}${saved.date !== l.date ? `, ${shortDate(saved.date)}` : ""}` : seatMoved ? `Seat was ${saved.seat}` : "",
           points: moved
             ? null
             : { fp: saved.flightPoints || 0, bp: (saved.bonusPoints || 0) + (saved.nonStatusPoints || 0), sp: saved.statusPoints || 0 },
@@ -256,6 +260,7 @@ export default function TripBuilder({ initialTripId, trips, transactions, today,
             date: t.date,
             flightNumber: t.flightNumber || "",
             fareClass: t.fareClass || "",
+            seat: t.seat || "",
             tag: "Not in this email",
             points: { fp: t.flightPoints || 0, bp: (t.bonusPoints || 0) + (t.nonStatusPoints || 0), sp: t.statusPoints || 0 },
           })
@@ -282,12 +287,13 @@ export default function TripBuilder({ initialTripId, trips, transactions, today,
       !found.confirmation && "a confirmation code",
       !found.ticket && "a ticket number",
       found.price === null && "a price",
+      !found.hasSeats && "a seat for each flight",
     ].filter(Boolean);
     setNotice(
       (known
         ? changed
           ? `You already have this trip. Saving updates it, and ${changed === 1 ? "1 flight is" : `${changed} flights are`} different from what you had.`
-          : "You already have this trip, and its flights match."
+          : `You already have this trip, and its flights match.${seatsAdded ? " Saving adds your seats." : ""}`
         : `Found ${next.length} ${next.length === 1 ? "flight" : "flights"}. Give it a quick check before you save.`) +
         (missing.length ? ` The email didn't show ${missing.join(" or ")}.` : "")
     );
@@ -354,6 +360,7 @@ export default function TripBuilder({ initialTripId, trips, transactions, today,
         destination: l.destination,
         flightNumber: l.flightNumber,
         fareClass: l.fareClass,
+        seat: l.seat,
         description: autoDescription(l),
         sign: redeem ? "redeem" : "earn",
         flightPoints: redeem ? 0 : p.fp,
@@ -467,6 +474,16 @@ export default function TripBuilder({ initialTripId, trips, transactions, today,
                       onChange={(e) => patchLeg(l.key, { fareClass: e.target.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 2) })}
                       placeholder="Q"
                       autoCapitalize="characters"
+                    />
+                  </label>
+                  <label>
+                    <span>Seat</span>
+                    <input
+                      value={l.seat}
+                      onChange={(e) => patchLeg(l.key, { seat: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 3) })}
+                      placeholder="12A"
+                      autoCapitalize="characters"
+                      autoCorrect="off"
                     />
                   </label>
                 </div>

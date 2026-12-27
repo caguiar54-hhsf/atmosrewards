@@ -3752,7 +3752,7 @@ function rowTitle(t) {
   if (!route) return t.description;
   return (
     <>
-      {route.origin} to {route.dest} <span className="tx-ident">{getFlightIdent(t)}</span>
+      {route.origin} to {route.dest} <span className="tx-ident">{[getFlightIdent(t), t.seat && `seat ${t.seat}`].filter(Boolean).join(", ")}</span>
     </>
   );
 }
@@ -3803,6 +3803,7 @@ function ActivityRow({ t, expanded, onToggleExpand, onEdit, onDelete, selectMode
       </button>
       <div className="expanded-desc">{t.description}</div>
       {getFareClass(t) && <div className="expanded-notes">Fare class: {getFareClass(t)}</div>}
+      {t.seat && <div className="expanded-notes">Seat: {t.seat}</div>}
       {t.notes && <div className="expanded-notes">{t.notes}</div>}
       <div className="expanded-breakdown">
         {t.sign === "redeem" ? (
@@ -3877,6 +3878,7 @@ function ActivityEditor({ onSave, onCancel, initial, trips = [], existingTransac
   const [destination, setDestination] = useState(initial?.destination || "");
   const [flightNumber, setFlightNumber] = useState(initial?.flightNumber || "");
   const [fareClass, setFareClass] = useState(initial?.fareClass || "");
+  const [seat, setSeat] = useState(initial?.seat || "");
   const [sign, setSign] = useState(initial?.sign || "earn");
   const [flightPoints, setFlightPoints] = useState(initial?.flightPoints || "");
   const [bonusPoints, setBonusPoints] = useState((initial?.bonusPoints || 0) + (initial?.nonStatusPoints || 0) || "");
@@ -3917,6 +3919,7 @@ function ActivityEditor({ onSave, onCancel, initial, trips = [], existingTransac
     destination,
     flightNumber,
     fareClass,
+    seat,
     sign,
     flightPoints: sign === "earn" ? fp : 0,
     bonusPoints: sign === "earn" ? bp : 0,
@@ -4043,6 +4046,16 @@ function ActivityEditor({ onSave, onCancel, initial, trips = [], existingTransac
                 onChange={(e) => setFareClass(e.target.value.toUpperCase().replace(/\s+/g, "").slice(0, 2))}
                 placeholder="J"
                 autoCapitalize="characters"
+              />
+            </label>
+            <label>
+              <span>Seat</span>
+              <input
+                value={seat}
+                onChange={(e) => setSeat(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 3))}
+                placeholder="12A"
+                autoCapitalize="characters"
+                autoCorrect="off"
               />
             </label>
           </div>

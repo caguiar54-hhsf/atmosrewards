@@ -68,6 +68,18 @@ export function parseTripEmail(raw, today) {
     from = b.index + b[0].length;
   }
 
+  // Seats are one list per traveler, in flight order: "4B, 17J, 16C, 6D". Only trust it when
+  // there's a single list with exactly one seat per flight, so no seat lands on the wrong one.
+  const ticketAt = text.search(/ticket(?: number)?s?\W{0,4}\d{3}-?\d{10}/i);
+  const seatArea = ticketAt >= 0 && stops[0] ? text.slice(ticketAt, stops[0].index).split(/confirmation/i)[0] : "";
+  const seatLists = Array.from(seatArea.matchAll(/(?:^|[^\w-])(\d{1,2}[A-L](?: ?, ?\d{1,2}[A-L])*)(?![\w-])/g)).map((m) =>
+    m[1].split(",").map((s) => s.trim())
+  );
+  const seats = seatLists.length === 1 && seatLists[0].length === legs.length ? seatLists[0] : null;
+  legs.forEach((l, i) => {
+    l.seat = seats ? seats[i] : "";
+  });
+
   const confirmations = unique(
     Array.from(text.matchAll(/[Cc]onfirmation (?:[Cc]ode|[Nn]umber)s?\W{0,3}([A-Z0-9]{6})\b/g)).map((m) => m[1])
   );
@@ -91,5 +103,6 @@ export function parseTripEmail(raw, today) {
     price: price ? money(price[1]) : null,
     points: points ? money(points[1]) : null,
     tier: tier ? tier[1] : null,
+    hasSeats: !!seats,
   };
 }
