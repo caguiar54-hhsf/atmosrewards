@@ -1509,11 +1509,22 @@ function buildYearMonthGroups(source) {
   // on the same axis as actual cash cost. Always month-by-month, same as the Balance and
   // Status charts — when "All time" is selected, the year gets appended to each month label
   // to disambiguate across years.
+  const pointsUsedByTrip = useMemo(() => {
+    const used = new Map();
+    transactions.forEach((t) => {
+      if (t.sign === "redeem" && t.tripId) used.set(t.tripId, (used.get(t.tripId) || 0) + (t.redeemPoints || 0));
+    });
+    return used;
+  }, [transactions]);
+  // Points a trip cost: the amount typed in on the trip if there is one, otherwise whatever
+  // its bookings used. Never both, so the same points aren't counted twice.
+  const tripPointsCost = (trip) => trip.costPoints || pointsUsedByTrip.get(trip.id) || 0;
+
   const costChartData = useMemo(() => {
     const map = new Map();
     tripGroupsData.forEach((tg) => {
       if (!tg.startDate) return;
-      const estValue = (tg.trip.costCash || 0) + ((tg.trip.costPoints || 0) * CENTS_PER_POINT) / 100;
+      const estValue = (tg.trip.costCash || 0) + (tripPointsCost(tg.trip) * CENTS_PER_POINT) / 100;
       if (estValue <= 0) return;
       const year = yearOf(tg.startDate);
       if (!map.has(year)) map.set(year, { name: String(year), work: 0, personal: 0, unspecified: 0 });
@@ -1530,7 +1541,7 @@ function buildYearMonthGroups(source) {
       }
     });
     return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
-  }, [tripGroupsData]);
+  }, [tripGroupsData, pointsUsedByTrip]);
 
   const plannedTripGroups = useMemo(() => {
     return trips
@@ -1673,7 +1684,7 @@ function buildYearMonthGroups(source) {
 
   const tripCostRow = (trip) => {
     const cost = [
-      trip.costPoints ? `${trip.costPoints.toLocaleString()} points` : "",
+      tripPointsCost(trip) ? `${tripPointsCost(trip).toLocaleString()} points` : "",
       trip.costCash ? fmtMoney(trip.costCash) : "",
     ].filter(Boolean);
     const paidBy = [trip.paidWork && "Work", trip.paidPersonal && "Personal"].filter(Boolean).join(" and ");
@@ -2974,11 +2985,15 @@ function buildYearMonthGroups(source) {
                       {" \u00b7 "}
                       {tg.items.length.toLocaleString()} {tg.items.length === 1 ? "entry" : "entries"}
                     </span>
-                    {(tg.trip.costPoints || tg.trip.costCash) && (
+                    {tripPointsCost(tg.trip) + (tg.trip.costCash || 0) > 0 && (
                       <span className="trip-history-dates">
-                        Cost: {tg.trip.costPoints ? `${tg.trip.costPoints.toLocaleString()} pts` : ""}
-                        {tg.trip.costPoints && tg.trip.costCash ? " + " : ""}
-                        {tg.trip.costCash ? `$${tg.trip.costCash.toLocaleString()}` : ""}
+                        Cost:{" "}
+                        {[
+                          tripPointsCost(tg.trip) ? `${tripPointsCost(tg.trip).toLocaleString()} pts` : "",
+                          tg.trip.costCash ? fmtMoney(tg.trip.costCash) : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" + ")}
                       </span>
                     )}
                     {(tg.trip.paidWork ||
@@ -3154,6 +3169,7 @@ function buildYearMonthGroups(source) {
         <Modal title="Edit trip" onClose={() => setActiveModal(null)}>
           <TripEditor
             trip={trips.find((t) => t.id === activeModal.replace("trip-edit-", ""))}
+            pointsUsed={pointsUsedByTrip.get(activeModal.replace("trip-edit-", "")) || 0}
             onSave={(patch) => {
               updateTrip(activeModal.replace("trip-edit-", ""), patch);
               setActiveModal(null);
@@ -3526,7 +3542,7 @@ function CreditEditor({ credit, trips, defaultTripId, onSave, onDelete, onCancel
   );
 }
 
-function TripEditor({ trip, onSave, onDelete, onCancel }) {
+function TripEditor({ trip, pointsUsed = 0, onSave, onDelete, onCancel }) {
   const [name, setName] = useState(trip?.name || "");
   const [costPoints, setCostPoints] = useState(trip?.costPoints || "");
   const [costCash, setCostCash] = useState(trip?.costCash || "");
@@ -3566,17 +3582,18 @@ function TripEditor({ trip, onSave, onDelete, onCancel }) {
       </div>
 
       <p className="hint" style={{ margin: 0 }}>
-        What this trip cost you, if you redeemed points or paid cash &mdash; purely informational, doesn't affect
-        your balance.
+        {pointsUsed
+          ? `Your bookings on this trip used ${pointsUsed.toLocaleString()} points, and that's counted for you. Only type a points amount if you want to use a different one.`
+          : "What this trip cost you. This doesn't change your points balance."}
       </p>
       <div className="field-row">
         <label className="field">
           <span>Cost in points</span>
-          <input type="number" min="0" value={costPoints} onChange={(e) => setCostPoints(e.target.value)} placeholder="60000" />
+          <input type="number" min="0" value={costPoints} onChange={(e) => setCostPoints(e.target.value)} placeholder={pointsUsed ? pointsUsed.toLocaleString() : "0"} />
         </label>
         <label className="field">
           <span>Cost in cash ($)</span>
-          <input type="number" min="0" value={costCash} onChange={(e) => setCostCash(e.target.value)} placeholder="45" />
+          <input type="number" min="0" value={costCash} onChange={(e) => setCostCash(e.target.value)} placeholder="0" />
         </label>
       </div>
       <div className="cta-row">
@@ -4071,7 +4088,7 @@ function ActivityEditor({ onSave, onCancel, initial, trips = [], existingTransac
               {numberField("Points used", redeemPoints, setRedeemPoints)}
               {numberField("Status points", statusPoints, setStatusPoints)}
             </div>
-            <p className="hint">Flights booked with points earn status points only.</p>
+            <p className="hint">Flights booked with points earn status points only. The points you use are added to the trip's cost for you.</p>
           </>
         )}
 

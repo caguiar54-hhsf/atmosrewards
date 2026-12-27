@@ -1,4 +1,4 @@
-/* ---------- Ocean and hibiscus ---------- */
+/* ---------- Ocean and sunset ---------- */
 :root {
   --bg: #062a31;
   --panel: #0e3a42;
@@ -11,17 +11,17 @@
   --routes: #6f9ca2;
   --ink: #f4f8f7;
   --muted: #a5c4c7;
-  --accent: #ff7f9a;
+  --accent: #ff8a4c;
   --on-accent: #062a31;
-  --accent-text: #ff93aa;
-  --danger: #ffa48f;
+  --accent-text: #ff9f6b;
+  --danger: #ffabb8;
   /* the inverted boarding pass */
   --pass: #f4f8f7;
   --pass-ink: #062a31;
   --pass-muted: #48636a;
   --pass-line: #c3d2d2;
   --pass-rest: #8fa6a8;
-  --pass-accent: #b8284f;
+  --pass-accent: #b0440f;
   color-scheme: dark;
 }
 :root[data-theme="light"] {
@@ -36,16 +36,16 @@
   --routes: #7e979b;
   --ink: #0b3a44;
   --muted: #4c6469;
-  --accent: #c4295a;
+  --accent: #bf450c;
   --on-accent: #ffffff;
-  --accent-text: #b8234f;
-  --danger: #a93a1c;
+  --accent-text: #b0400b;
+  --danger: #b3203e;
   --pass: #0b3a44;
   --pass-ink: #ebf1f1;
   --pass-muted: #b3cbce;
   --pass-line: #3f666e;
   --pass-rest: #7b9ba0;
-  --pass-accent: #ff93aa;
+  --pass-accent: #ff9f6b;
   color-scheme: light;
 }
 
