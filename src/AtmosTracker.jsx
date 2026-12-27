@@ -140,6 +140,8 @@ const monthKey = (iso) => iso.slice(0, 7); // "2026-07"
 const monthLabel = (iso) =>
   isValidISODate(iso) ? new Date(iso + "T00:00:00").toLocaleDateString("en-US", { month: "short", year: "numeric" }) : "?";
 const monthLabelLong = (iso) => new Date(iso + "T00:00:00").toLocaleDateString("en-US", { month: "long" });
+const fmtMoney = (n) =>
+  `$${n.toLocaleString(undefined, { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 const fmtSigned = (n) => `${n >= 0 ? "+" : ""}${n.toLocaleString()}`;
 const fmtAxisK = (v) => (v === 0 ? "0" : Math.abs(v) >= 1000 ? `${Math.round(v / 1000)}K` : `${v}`);
 const fmtAxisDollar = (v) => (v === 0 ? "$0" : Math.abs(v) >= 1000 ? `$${Math.round(v / 1000)}K` : `$${Math.round(v)}`);
@@ -1115,16 +1117,17 @@ export default function AtmosTracker({
     );
   };
 
-  // If the Log Activity form created a brand-new trip inline, create it here and swap the
-  // placeholder field for a real tripId before the transaction itself gets saved.
+  // The entry form can also name a new trip and record what the trip cost. Both belong to the
+  // trip rather than the flight, so they're saved there and stripped off the entry.
   const resolveTripField = (tx) => {
-    if (tx.__newTripName) {
-      const trip = { id: uid(), name: tx.__newTripName.trim() || "Untitled trip" };
+    const { __newTripName, __tripPatch, ...entry } = tx;
+    if (__newTripName) {
+      const trip = { id: uid(), name: __newTripName, ...__tripPatch };
       persistTrips([...trips, trip]);
-      const { __newTripName, ...rest } = tx;
-      return { ...rest, tripId: trip.id };
+      return { ...entry, tripId: trip.id };
     }
-    return tx;
+    if (__tripPatch && entry.tripId) updateTrip(entry.tripId, __tripPatch);
+    return entry;
   };
 
   const dismissSuggestion = (chain) => {
@@ -1668,20 +1671,36 @@ function buildYearMonthGroups(source) {
     showToast(editing ? "Changes saved" : "Added");
   };
 
+  const tripCostRow = (trip) => {
+    const cost = [
+      trip.costPoints ? `${trip.costPoints.toLocaleString()} points` : "",
+      trip.costCash ? fmtMoney(trip.costCash) : "",
+    ].filter(Boolean);
+    const paidBy = [trip.paidWork && "Work", trip.paidPersonal && "Personal"].filter(Boolean).join(" and ");
+    return (
+      <button className="card cost-row" onClick={() => setActiveModal(`trip-edit-${trip.id}`)}>
+        <span>
+          Amount paid
+          {paidBy && <small>{paidBy}</small>}
+        </span>
+        {cost.length ? (
+          <strong className="num num-sm">{cost.join(" + ")}</strong>
+        ) : (
+          <span className="link-text">
+            <Plus size={16} /> Add
+          </span>
+        )}
+      </button>
+    );
+  };
+
   const tripTags = (trip) => {
     const made = creditsForTrip(trip.id);
     const usedHere = creditsUsedOnTrip(trip.id);
-    const cost = [
-      trip.costPoints ? `${trip.costPoints.toLocaleString()} points` : "",
-      trip.costCash ? `$${trip.costCash.toLocaleString()}` : "",
-    ].filter(Boolean);
-    if (!cost.length && !trip.paidWork && !trip.paidPersonal && !trip.confirmationCode && !trip.ticketNumber && !made.length && !usedHere.length)
+    if (!trip.confirmationCode && !trip.ticketNumber && !made.length && !usedHere.length)
       return null;
     return (
       <div className="trip-meta-row">
-        {cost.length > 0 && <span className="trip-tag">Cost {cost.join(" + ")}</span>}
-        {trip.paidWork && <span className="trip-tag">Work</span>}
-        {trip.paidPersonal && <span className="trip-tag">Personal</span>}
         {trip.confirmationCode && <span className="trip-tag">Confirmation {trip.confirmationCode}</span>}
         {trip.ticketNumber && <span className="trip-tag">Ticket {trip.ticketNumber}</span>}
         {usedHere.map((c) => renderUsedCreditChip(c))}
@@ -2165,6 +2184,7 @@ function buildYearMonthGroups(source) {
             { label: "Flights", value: String(openTripView.legs.length) },
           ]}
         />
+        {tripCostRow(openTripView.trip)}
         {tripTags(openTripView.trip)}
         <div className="btn-row">
           <button className="btn btn-ghost" onClick={() => setActiveModal(`trip-edit-${openTripView.trip.id}`)}>
@@ -3876,6 +3896,16 @@ function ActivityEditor({ onSave, onCancel, initial, trips = [], existingTransac
   const [notes, setNotes] = useState(initial?.notes || "");
   const [tripChoice, setTripChoice] = useState(initial?.tripId || "none");
   const [newTripName, setNewTripName] = useState("");
+  // null means untouched: show whatever the chosen trip already has.
+  const [tripPaid, setTripPaid] = useState(null);
+  const [tripPaidBy, setTripPaidBy] = useState(null);
+  const chosenTrip = trips.find((t) => t.id === tripChoice);
+  const savedPaidBy = `${chosenTrip?.paidWork ? "work" : ""}${chosenTrip?.paidPersonal ? "personal" : ""}`;
+  const chooseTrip = (id) => {
+    setTripChoice(id);
+    setTripPaid(null);
+    setTripPaidBy(null);
+  };
   const [dupWarning, setDupWarning] = useState(false);
   const [needsInfo, setNeedsInfo] = useState(false);
 
@@ -3901,7 +3931,17 @@ function ActivityEditor({ onSave, onCancel, initial, trips = [], existingTransac
     planned,
     notes: notes.trim(),
     tripId: tripChoice === "none" || tripChoice === "new" ? null : tripChoice,
-    ...(tripChoice === "new" && newTripName.trim() ? { __newTripName: newTripName.trim() } : {}),
+    ...(tripChoice === "new" ? { __newTripName: newTripName.trim() || "Untitled trip" } : {}),
+    ...(tripChoice !== "none" && (tripPaid !== null || tripPaidBy !== null)
+      ? {
+          __tripPatch: {
+            ...(tripPaid !== null ? { costCash: Math.max(0, Number(tripPaid) || 0) } : {}),
+            ...(tripPaidBy !== null
+              ? { paidWork: tripPaidBy.includes("work"), paidPersonal: tripPaidBy.includes("personal") }
+              : {}),
+          },
+        }
+      : {}),
   });
 
   const submit = () => {
@@ -4038,7 +4078,7 @@ function ActivityEditor({ onSave, onCancel, initial, trips = [], existingTransac
         <div className="form-list">
           <label>
             <span>Trip</span>
-            <select value={tripChoice} onChange={(e) => setTripChoice(e.target.value)}>
+            <select value={tripChoice} onChange={(e) => chooseTrip(e.target.value)}>
               <option value="none">No trip</option>
               {trips.map((trip) => (
                 <option key={trip.id} value={trip.id}>
@@ -4053,6 +4093,36 @@ function ActivityEditor({ onSave, onCancel, initial, trips = [], existingTransac
               <span>Trip name</span>
               <input value={newTripName} onChange={(e) => setNewTripName(e.target.value)} placeholder="Hilo family visit" />
             </label>
+          )}
+          {tripChoice === "none" ? (
+            <div className="form-note">
+              <span>Amount paid</span>
+              <span className="muted">Choose a trip first</span>
+            </div>
+          ) : (
+            <>
+              <label>
+                <span>Total paid for trip ($)</span>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min="0"
+                  step="0.01"
+                  value={tripPaid ?? (chosenTrip?.costCash || "")}
+                  onChange={(e) => setTripPaid(e.target.value)}
+                  placeholder="0"
+                />
+              </label>
+              <label>
+                <span>Paid by</span>
+                <select value={tripPaidBy ?? savedPaidBy} onChange={(e) => setTripPaidBy(e.target.value)}>
+                  <option value="">Not marked</option>
+                  <option value="personal">Personal</option>
+                  <option value="work">Work</option>
+                  <option value="workpersonal">Both</option>
+                </select>
+              </label>
+            </>
           )}
           <label>
             <span>Not flown yet</span>

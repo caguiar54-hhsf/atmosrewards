@@ -371,7 +371,12 @@ body { margin: 0; background: var(--bg); }
 .points-field:focus-within { box-shadow: 0 0 0 2px var(--accent-text); }
 .app-root .points-field input:focus-visible { outline: none; }
 .form-list { border-radius: 24px; background: var(--panel); padding: 0 20px; }
-.form-list label { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 54px; border-top: 1px solid var(--line); }
+.form-list label, .form-list .form-note { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 54px; border-top: 1px solid var(--line); }
+.form-note .muted { font-size: 15px; }
+.form-list input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
+.form-list input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; }
+.cost-row { flex-direction: row; align-items: center; justify-content: space-between; min-height: 58px; padding-top: 10px; padding-bottom: 10px; }
+.cost-row small { display: block; font-size: 13.5px; color: var(--muted); }
 .form-list label:first-child { border-top: 0; }
 .form-list label > span { flex-shrink: 0; }
 .form-list input:not([type="checkbox"]), .form-list select { flex: 1; min-width: 0; height: 46px; padding: 0; border: 0; background: none; font-size: 16px; text-align: right; text-align-last: right; }
