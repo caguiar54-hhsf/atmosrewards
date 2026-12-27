@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { buildRouteMap, placeLabels, routeKey } from "./geo";
 
@@ -179,6 +179,88 @@ export function Modal({ title, onClose, children }) {
           </button>
         </div>
         {children}
+      </div>
+    </div>
+  );
+}
+
+// A balance over time: one soft line that ends in a ringed marker for today. Press or hover
+// anywhere on it to read an earlier month.
+export function Trend({ label, data, action, marks = [], fromZero = false }) {
+  const id = useId();
+  const [picked, setPicked] = useState(null);
+  const last = data.length - 1;
+  const at = picked === null || picked > last ? last : picked;
+  const values = data.map((d) => d.value);
+  const max = Math.max(...values, ...marks.map((m) => m.value));
+  const min = fromZero ? 0 : Math.min(...values);
+  // Percent of the plot. The line stops at 93% so the marker has room.
+  const px = (i) => (i * 93) / last;
+  const py = (v) => (max === min ? 50 : 88 - ((v - min) / (max - min)) * 74);
+  const line = data
+    .map((d, i) => {
+      if (i === 0) return `M0 ${py(d.value)}`;
+      const mid = (px(i - 1) + px(i)) / 2;
+      return `C${mid} ${py(data[i - 1].value)} ${mid} ${py(d.value)} ${px(i)} ${py(d.value)}`;
+    })
+    .join(" ");
+  const step = Math.ceil(data.length / 6);
+  const pick = (e) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    const i = Math.round((((e.clientX - box.left) / box.width) * 100 * last) / 93);
+    setPicked(Math.max(0, Math.min(last, i)));
+  };
+  const release = () => setPicked(null);
+
+  return (
+    <div className="trend">
+      <div className="card-head">
+        <span className="muted">{at === last ? label : `${label}, ${data[at].label}`}</span>
+        {action}
+      </div>
+      <strong className="trend-figure">{data[at].value.toLocaleString()}</strong>
+      <div
+        className="trend-plot"
+        role="img"
+        aria-label={`${label}: ${data.map((d) => `${d.label} ${d.value.toLocaleString()}`).join(", ")}`}
+        onPointerDown={pick}
+        onPointerMove={pick}
+        onPointerUp={(e) => e.pointerType !== "mouse" && release()}
+        onPointerLeave={release}
+        onPointerCancel={release}
+      >
+        {marks.map((m) => (
+          <span className="trend-mark" key={m.label} style={{ top: `${py(m.value)}%` }}>
+            {m.label}
+          </span>
+        ))}
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <linearGradient id={`${id}-fill`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor="var(--accent)" stopOpacity="0.32" />
+              <stop offset="1" stopColor="var(--accent)" stopOpacity="0" />
+            </linearGradient>
+            <linearGradient id={`${id}-edge`}>
+              <stop offset="0.7" stopColor="#fff" />
+              <stop offset="0.93" stopColor="#000" />
+            </linearGradient>
+            <mask id={`${id}-fade`} maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100">
+              <rect width="100" height="100" fill={`url(#${id}-edge)`} />
+            </mask>
+          </defs>
+          <path d={`${line} L93 100 L0 100 Z`} fill={`url(#${id}-fill)`} mask={`url(#${id}-fade)`} />
+          <path className="trend-line" d={line} vectorEffect="non-scaling-stroke" />
+        </svg>
+        <span className="trend-dot" style={{ left: `${px(at)}%`, top: `${py(data[at].value)}%` }} />
+      </div>
+      <div className="trend-axis" aria-hidden="true">
+        {data.map((d, i) =>
+          i > 0 && (last - i) % step === 0 ? (
+            <span key={d.key} className={i === at ? "on" : ""} style={{ left: `${px(i)}%` }}>
+              {d.label}
+            </span>
+          ) : null
+        )}
       </div>
     </div>
   );

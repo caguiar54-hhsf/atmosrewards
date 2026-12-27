@@ -1,19 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { ArrowLeft, ChevronRight, Plus, Trash2, X, Award, Loader2, Sparkles, Upload, Check, Pencil, ChevronDown, Menu, LogOut, User, Camera, KeyRound, Plane, Search, Download, Star, MapPin, Briefcase, CreditCard, Sun, Moon } from "lucide-react";
-import {
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  CartesianGrid,
-  ReferenceLine,
-  Legend,
-  BarChart,
-  Bar,
-} from "recharts";
-import { BoardingPass, FlightArc, Modal, RouteMap, TierGauge } from "./ui";
+import { BoardingPass, FlightArc, Modal, RouteMap, TierGauge, Trend } from "./ui";
 import { AIRPORTS, autoDescription, searchAirports } from "./airports";
 import TripBuilder from "./TripBuilder";
 import { airportDistance } from "./geo";
@@ -99,7 +86,6 @@ const monthLabelLong = (iso) => new Date(iso + "T00:00:00").toLocaleDateString("
 const fmtMoney = (n) =>
   `$${n.toLocaleString(undefined, { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 const fmtSigned = (n) => `${n >= 0 ? "+" : ""}${n.toLocaleString()}`;
-const fmtAxisK = (v) => (v === 0 ? "0" : Math.abs(v) >= 1000 ? `${Math.round(v / 1000)}K` : `${v}`);
 const fmtAxisDollar = (v) => (v === 0 ? "$0" : Math.abs(v) >= 1000 ? `$${Math.round(v / 1000)}K` : `$${Math.round(v)}`);
 
 // Pulls a flight number like "AS1092" or "HA1082" out of a description string, so we can
@@ -287,24 +273,40 @@ function transactionsToCSV(transactions) {
 // dense point-per-transaction line.
 // Short, all-caps month label for chart axes — "JAN", or "JAN 2026" when a chart spans
 // multiple years (the "All time" view) and needs to disambiguate.
-const chartMonthLabel = (iso, withYear) => {
-  const d = new Date(iso + "T00:00:00");
-  const mon = d.toLocaleDateString("en-US", { month: "short" }).toUpperCase();
-  return withYear ? `${mon} ${d.getFullYear()}` : mon;
+const chartMonthLabel = (key, withYear) => {
+  const mon = new Date(key + "-01T00:00:00").toLocaleDateString("en-US", { month: "short" });
+  return withYear ? `${mon} \u2019${key.slice(2, 4)}` : mon;
 };
 
-function toMonthlySeries(items, deltaFn, startValue = 0, withYear = false) {
-  let running = startValue;
-  const map = new Map();
+// Running total at the end of every month, quiet months included. The last point of the
+// current year is always today, so it matches the balance at the top of Home: anything already
+// counted but dated later (an award booked ahead) lands on that point.
+function toMonthlySeries(items, deltaFn, { start = 0, from, year }) {
+  const now = monthKey(todayISO());
+  const byMonth = new Map();
   for (const t of items) {
-    running += deltaFn(t);
-    map.set(monthKey(t.date), { year: yearOf(t.date), date: chartMonthLabel(t.date, withYear), value: running });
+    const k = monthKey(t.date) > now ? now : monthKey(t.date);
+    byMonth.set(k, (byMonth.get(k) || 0) + deltaFn(t));
   }
-  return Array.from(map.values());
+  const first = [from, ...byMonth.keys()].filter(Boolean).sort()[0];
+  if (!first) return [];
+  const all = year === "all";
+  const end = all || `${year}-12` > now ? now : `${year}-12`;
+  const out = [];
+  let running = start;
+  let before = start;
+  let [y, m] = first.split("-").map(Number);
+  for (let k = first; k <= end; k = `${y}-${String(m).padStart(2, "0")}`) {
+    if (out.length === 0) before = running;
+    running += byMonth.get(k) || 0;
+    if (all || y === Number(year)) out.push({ key: k, label: k === now ? "Now" : chartMonthLabel(k, all), value: running });
+    if (++m > 12) (m = 1), y++;
+  }
+  // One month in (every January), start from where the last year ended so there is a line to draw.
+  if (out.length === 1) out.unshift({ key: "start", label: "Start", value: before });
+  return out;
 }
 
-// Redeemable point delta for a transaction. Earn entries are the sum of flight + bonus + non-status
-// points (mirrors the "Total points" column on the Atmos activity page); redeem entries subtract.
 const pointsDelta = (t) =>
   t.sign === "redeem"
     ? -(t.redeemPoints || 0)
@@ -1002,19 +1004,6 @@ export default function AtmosTracker({
     setTheme(next);
     saveTimestamp("atmos-theme", next);
   };
-  const chartTick = { fill: "var(--muted)", fontSize: 12 };
-  const chartTooltip = {
-    contentStyle: {
-      background: "var(--raised)",
-      border: "none",
-      borderRadius: 14,
-      fontSize: 13,
-      color: "var(--ink)",
-    },
-    itemStyle: { color: "var(--ink)" },
-    labelStyle: { color: "var(--muted)" },
-    cursor: { stroke: "var(--line)" },
-  };
   const addCredit = (data) => persistCredits([...credits, { id: uid(), ...data }]);
   const updateCredit = (id, patch) => persistCredits(credits.map((c) => (c.id === id ? { ...c, ...patch } : c)));
   const deleteCredit = (id) => persistCredits(credits.filter((c) => c.id !== id));
@@ -1284,21 +1273,21 @@ export default function AtmosTracker({
   const sorted = [...confirmedTransactions].sort((a, b) => (a.date < b.date ? -1 : 1));
   const pointsChart = useMemo(() => {
     const valid = sorted.filter((t) => isValidISODate(t.date));
-    const monthly = toMonthlySeries(valid, pointsDelta, openingBalance?.amount || 0, viewYear === "all");
-    const filtered = viewYear === "all" ? monthly : monthly.filter((m) => m.year === viewYear);
-    const showOpeningPoint =
-      openingBalance?.amount &&
-      (viewYear === "all" || (isValidISODate(openingBalance.asOf) && yearOf(openingBalance.asOf) === viewYear));
-    if (showOpeningPoint) {
-      const label = isValidISODate(openingBalance.asOf) ? chartMonthLabel(openingBalance.asOf, viewYear === "all") : "START";
-      return [{ date: label, value: openingBalance.amount }, ...filtered];
-    }
-    return filtered;
+    const asOf = openingBalance?.amount && isValidISODate(openingBalance.asOf) ? openingBalance.asOf : null;
+    const monthly = toMonthlySeries(valid, pointsDelta, {
+      start: openingBalance?.amount || 0,
+      from: asOf && monthKey(asOf),
+      year: viewYear,
+    });
+    if (monthly[0]?.key !== "start" && openingBalance?.amount && (viewYear === "all" || (asOf && yearOf(asOf) === viewYear)))
+      return [{ key: "start", label: "Start", value: openingBalance.amount }, ...monthly];
+    return monthly;
   }, [sorted, openingBalance, viewYear]);
 
   const statusChart = useMemo(() => {
-    const filtered = sorted.filter((t) => isValidISODate(t.date) && (viewYear === "all" || yearOf(t.date) === viewYear));
-    return toMonthlySeries(filtered, statusDelta, 0, viewYear === "all");
+    const items = sorted.filter((t) => isValidISODate(t.date) && (viewYear === "all" || yearOf(t.date) === viewYear));
+    if (items.length === 0) return [];
+    return toMonthlySeries(items, statusDelta, { year: viewYear, from: viewYear === "all" ? undefined : `${viewYear}-01` });
   }, [sorted, viewYear]);
 
   const totals = useMemo(() => {
@@ -1979,34 +1968,17 @@ function buildYearMonthGroups(source) {
 
         <div className="card">
           {pointsChart.length > 1 && (
-            <>
-              <div className="card-head">
-                <span>Points balance</span>
-                {viewYear !== "all" && (
+            <Trend
+              label="Points balance"
+              data={pointsChart}
+              action={
+                viewYear !== "all" && (
                   <button className="link-btn" onClick={() => setActiveModal("yearReview")}>
                     Year in review
                   </button>
-                )}
-              </div>
-              <ResponsiveContainer width="100%" height={150}>
-                <LineChart data={pointsChart} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                  <CartesianGrid stroke="var(--line)" vertical={false} />
-                  <XAxis dataKey="date" tick={chartTick} axisLine={false} tickLine={false} minTickGap={14} />
-                  <YAxis tick={chartTick} axisLine={false} tickLine={false} width={40} tickFormatter={fmtAxisK} />
-                  <Tooltip {...chartTooltip} formatter={(v) => [v.toLocaleString(), "Points"]} />
-                  <Line
-                    type="monotone"
-                    dataKey="value"
-                    stroke="var(--accent)"
-                    strokeWidth={3}
-                    strokeLinecap="round"
-                    dot={false}
-                    activeDot={{ r: 6, fill: "var(--ink)", stroke: "none" }}
-                    isAnimationActive={false}
-                  />
-                </LineChart>
-              </ResponsiveContainer>
-            </>
+                )
+              }
+            />
           )}
           <div className={`stat-grid ${pointsChart.length > 1 ? "stat-grid-ruled" : ""}`}>
             <span className="stat">
@@ -2522,39 +2494,17 @@ function buildYearMonthGroups(source) {
 
       {statusChart.length > 1 && (
         <div className="card">
-          <div className="card-head">
-            <span>Status points</span>
-            <span className="muted">{viewYear === "all" ? "All time" : viewYear}</span>
-          </div>
-          <ResponsiveContainer width="100%" height={200}>
-            <LineChart data={statusChart} margin={{ top: 10, right: 58, left: 0, bottom: 0 }}>
-              <CartesianGrid stroke="var(--line)" vertical={false} />
-              <XAxis dataKey="date" tick={chartTick} axisLine={false} tickLine={false} minTickGap={14} />
-              <YAxis tick={chartTick} axisLine={false} tickLine={false} width={40} tickFormatter={fmtAxisK} />
-              <Tooltip {...chartTooltip} formatter={(v) => [v.toLocaleString(), "Status points"]} />
-              {viewYear !== "all" &&
-                TIERS.map((t) => (
-                  <ReferenceLine
-                    key={t.name}
-                    y={t.threshold}
-                    ifOverflow={t.threshold <= (tierInfo.next?.threshold || Infinity) ? "extendDomain" : "discard"}
-                    stroke="var(--routes)"
-                    strokeDasharray="2 6"
-                    label={{ value: t.name, position: "right", fill: "var(--muted)", fontSize: 12 }}
-                  />
-                ))}
-              <Line
-                type="monotone"
-                dataKey="value"
-                stroke="var(--accent)"
-                strokeWidth={3}
-                strokeLinecap="round"
-                dot={false}
-                activeDot={{ r: 6, fill: "var(--ink)", stroke: "none" }}
-                isAnimationActive={false}
-              />
-            </LineChart>
-          </ResponsiveContainer>
+          <Trend
+            label="Status points"
+            data={statusChart}
+            fromZero
+            marks={
+              viewYear === "all"
+                ? []
+                : TIERS.filter((t) => t.threshold <= (tierInfo.next?.threshold || Infinity)).map((t) => ({ label: t.name, value: t.threshold }))
+            }
+            action={<span className="muted">{viewYear === "all" ? "All time" : viewYear}</span>}
+          />
         </div>
       )}
     </div>
