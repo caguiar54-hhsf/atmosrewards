@@ -9,7 +9,6 @@ export default function Auth({ mode: initialMode = "signin" }) {
   const [confirm, setConfirm] = useState("");
   const [status, setStatus] = useState("idle"); // idle | busy | done | error
   const [message, setMessage] = useState("");
-  const [logoFailed, setLogoFailed] = useState(false);
 
   const reset = () => {
     setStatus("idle");
@@ -107,56 +106,62 @@ export default function Auth({ mode: initialMode = "signin" }) {
   };
 
   return (
-    <div style={styles.wrap}>
-      <div style={styles.card}>
-        {logoFailed ? null : (
-          <img
-            src="/b31sb3lrs6tg1.png"
-            alt=""
-            style={styles.logo}
-            onError={() => setLogoFailed(true)}
-          />
-        )}
-        <h1 style={styles.title}>Atmos Tracker</h1>
-        <p style={styles.sub}>{titles[mode]}</p>
+    <div className="auth-root">
+      <div className="auth-box">
+        <img className="auth-icon" src="/icon.svg" alt="" />
+        <div>
+          <h1>Atmos Tracker</h1>
+          <p className="label">{titles[mode]}</p>
+        </div>
 
         {status === "done" ? (
-          <p style={styles.doneMsg}>{message}</p>
+          <p role="status">{message}</p>
         ) : (
-          <form onSubmit={submit} style={styles.form}>
+          <form onSubmit={submit}>
             {mode !== "reset" && (
-              <input
-                type="email"
-                required
-                placeholder="you@example.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                style={styles.input}
-              />
+              <label className="field">
+                <span>Email</span>
+                <input
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </label>
             )}
             {(mode === "signin" || mode === "signup" || mode === "reset") && (
-              <input
-                type="password"
-                required
-                minLength={6}
-                placeholder={mode === "reset" ? "New password" : "Password"}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                style={styles.input}
-              />
+              <label className="field">
+                <span>{mode === "reset" ? "New password" : "Password"}</span>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  autoComplete={mode === "signin" ? "current-password" : "new-password"}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+              </label>
             )}
             {(mode === "signup" || mode === "reset") && (
-              <input
-                type="password"
-                required
-                minLength={6}
-                placeholder="Confirm password"
-                value={confirm}
-                onChange={(e) => setConfirm(e.target.value)}
-                style={styles.input}
-              />
+              <label className="field">
+                <span>Confirm password</span>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  autoComplete="new-password"
+                  value={confirm}
+                  onChange={(e) => setConfirm(e.target.value)}
+                />
+              </label>
             )}
-            <button type="submit" disabled={status === "busy"} style={styles.button}>
+            {status === "error" && (
+              <p className="form-error" role="alert">
+                {message}
+              </p>
+            )}
+            <button type="submit" disabled={status === "busy"} className="btn btn-primary">
               {status === "busy"
                 ? "Please wait..."
                 : { signin: "Sign in", signup: "Create account", forgot: "Send reset link", reset: "Update password" }[mode]}
@@ -164,82 +169,24 @@ export default function Auth({ mode: initialMode = "signin" }) {
           </form>
         )}
 
-        {status === "error" && <p style={styles.errorMsg}>{message}</p>}
-
-        {mode === "signin" && (
-          <p style={styles.switchRow}>
-            <button style={styles.linkBtn} onClick={() => switchMode("forgot")}>
-              Forgot password?
-            </button>
-            <span style={styles.dot}>&middot;</span>
-            <button style={styles.linkBtn} onClick={() => switchMode("signup")}>
-              Create an account
-            </button>
-          </p>
-        )}
-        {mode === "signup" && (
-          <p style={styles.switchRow}>
-            <button style={styles.linkBtn} onClick={() => switchMode("signin")}>
-              Already have an account? Sign in
-            </button>
-          </p>
-        )}
-        {mode === "forgot" && (
-          <p style={styles.switchRow}>
-            <button style={styles.linkBtn} onClick={() => switchMode("signin")}>
+        <div className="auth-links">
+          {mode === "signin" && (
+            <>
+              <button className="link-btn" onClick={() => switchMode("forgot")}>
+                Forgot password?
+              </button>
+              <button className="link-btn" onClick={() => switchMode("signup")}>
+                Create an account
+              </button>
+            </>
+          )}
+          {(mode === "signup" || mode === "forgot") && (
+            <button className="link-btn" onClick={() => switchMode("signin")}>
               Back to sign in
             </button>
-          </p>
-        )}
+          )}
+        </div>
       </div>
     </div>
   );
 }
-
-const styles = {
-  wrap: {
-    minHeight: "100vh",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    background: "linear-gradient(135deg, #001233 0%, #4a1f7f 55%, #d0248c 100%)",
-    fontFamily: "system-ui, sans-serif",
-    padding: 16,
-  },
-  card: {
-    background: "#001233",
-    border: "1px solid rgba(255,255,255,0.18)",
-    borderRadius: 14,
-    padding: 28,
-    width: 320,
-    maxWidth: "100%",
-    color: "#f8f6fd",
-    textAlign: "center",
-  },
-  logo: { width: 200, height: "auto", display: "block", margin: "0 auto 16px", borderRadius: 8 },
-  title: { margin: "0 0 4px 0", fontSize: 20, fontWeight: 700 },
-  sub: { margin: "0 0 18px 0", fontSize: 13, color: "#d3c6ec" },
-  form: { display: "flex", flexDirection: "column", gap: 10 },
-  input: {
-    background: "#0d2c54",
-    border: "1px solid rgba(255,255,255,0.18)",
-    borderRadius: 8,
-    padding: "10px 12px",
-    color: "#f8f6fd",
-    fontSize: 14,
-  },
-  button: {
-    background: "#f3a529",
-    color: "#3d2400",
-    border: "none",
-    borderRadius: 9,
-    padding: "10px 12px",
-    fontWeight: 600,
-    cursor: "pointer",
-  },
-  doneMsg: { fontSize: 13.5, lineHeight: 1.5 },
-  errorMsg: { fontSize: 12.5, color: "#ff8f66", marginTop: 10 },
-  switchRow: { fontSize: 12.5, color: "#d3c6ec", marginTop: 16, display: "flex", gap: 6, flexWrap: "wrap" },
-  linkBtn: { background: "none", border: "none", color: "#f15fb0", fontSize: 12.5, cursor: "pointer", padding: 0, fontWeight: 600 },
-  dot: { color: "#d3c6ec" },
-};

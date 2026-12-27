@@ -24,19 +24,8 @@ export default function App() {
 
   if (session === undefined) {
     return (
-      <div
-        style={{
-          minHeight: "100vh",
-          background: "#0d1b2a",
-          color: "#7d93a8",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          fontFamily: "system-ui, sans-serif",
-          fontSize: 13,
-        }}
-      >
-        Loading…
+      <div className="auth-root">
+        <span className="muted">Loading&hellip;</span>
       </div>
     );
   }

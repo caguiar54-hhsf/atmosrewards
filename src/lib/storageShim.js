@@ -22,16 +22,19 @@ async function currentUserId() {
 
 export function installStorageShim() {
   window.storage = {
+    // Returns null only when the key really isn't there. Any other problem throws, so a
+    // dropped connection is never mistaken for an account with no data.
     async get(key) {
       const userId = await currentUserId();
-      if (!userId) return null;
+      if (!userId) throw new Error("Not signed in");
       const { data, error } = await supabase
         .from("kv_store")
         .select("value")
         .eq("user_id", userId)
         .eq("key", key)
         .maybeSingle();
-      if (error || !data) return null;
+      if (error) throw new Error(error.message);
+      if (!data) return null;
       return { key, value: data.value, shared: false };
     },
 

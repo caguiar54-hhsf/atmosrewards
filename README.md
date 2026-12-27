@@ -37,7 +37,7 @@ Open the local URL it prints. From there:
   click it, then come back and sign in.
 - **Forgot password?** sends a reset-password email; clicking it brings you back to a
   "set new password" screen.
-- Once signed in, the hamburger menu (top-left) has **Profile** (name + photo), **Reset
+- Once signed in, the menu (top-right) has **Profile** (name + photo), **Reset
   password**, **Import CSV**, **Beginning balance**, and **Redemption goal**, plus **Sign out**
   at the bottom.
 - The app starts empty for each new account — use **Import CSV** from the menu to load an
@@ -100,10 +100,10 @@ This is set up as a installable PWA (`vite-plugin-pwa`), so once it's deployed:
 - **Android (Chrome)**: open the site, tap the menu (⋮) → **Add to Home screen** / **Install
   app** (Chrome sometimes prompts automatically).
 
-It'll then open full-screen with its own icon, no browser address bar. The icon currently
-reuses `public/b31sb3lrs6tg1.png` at whatever size it happens to be — perfectly functional,
-but for a crisper home-screen icon later, add proper 192x192 and 512x512 PNGs to `public/` and
-point the `icons` entries in `vite.config.js` at them instead.
+It'll then open full-screen with its own icon, no browser address bar. The icon lives in
+`public/icon.svg`, with PNG copies (`icon-180.png`, `icon-192.png`, `icon-512.png`) for phones.
+Phones keep the icon from when the app was added, so to see a new one, remove the app from the
+home screen and add it again.
 
 This only works over **https** — `localhost` during local dev is a built-in exception, but
 once deployed, Vercel's `https` URL is what makes it installable.

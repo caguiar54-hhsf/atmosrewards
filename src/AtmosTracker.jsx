@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { Plus, Trash2, X, Award, Loader2, Sparkles, Upload, Check, Pencil, ChevronDown, Menu, LogOut, User, Camera, KeyRound, Plane, Search, Download, Star, MapPin, Briefcase, CreditCard, Sun, Moon } from "lucide-react";
+import { ArrowLeft, ChevronRight, Plus, Trash2, X, Award, Loader2, Sparkles, Upload, Check, Pencil, ChevronDown, Menu, LogOut, User, Camera, KeyRound, Plane, Search, Download, Star, MapPin, Briefcase, CreditCard, Sun, Moon } from "lucide-react";
 import {
   LineChart,
   Line,
@@ -9,13 +9,12 @@ import {
   ResponsiveContainer,
   CartesianGrid,
   ReferenceLine,
-  PieChart,
-  Pie,
-  Cell,
   Legend,
   BarChart,
   Bar,
 } from "recharts";
+import { BoardingPass, FlightArc, RouteMap, TierGauge } from "./ui";
+import { airportDistance } from "./geo";
 
 // ---------- Atmos Rewards program constants (2026) ----------
 // Status points reset each calendar year; earned benefits run through Dec 31 of the following year.
@@ -126,7 +125,11 @@ const TIER_BENEFITS = {
 };
 
 const uid = () => Math.random().toString(36).slice(2, 10);
-const todayISO = () => new Date().toISOString().slice(0, 10);
+// Local calendar date. (toISOString would give tomorrow's date every afternoon in Hawaii.)
+const todayISO = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
 const isValidISODate = (iso) => typeof iso === "string" && /^\d{4}-\d{2}-\d{2}$/.test(iso) && !isNaN(new Date(iso + "T00:00:00").getTime());
 const yearOf = (iso) => new Date(iso + "T00:00:00").getFullYear();
 const fmtDate = (iso) =>
@@ -480,48 +483,65 @@ function txDedupeKey(t) {
   return [t.date, t.description, t.flightPoints, t.bonusPoints, t.statusPoints, t.redeemPoints].join("|");
 }
 
-// Seed data: the user's 2026 Atmos activity export, imported once on first load so the
-// tracker opens already populated. A one-time flag (below) keeps this from reappearing
-// if the person later clears their activity on purpose.
-const SEED_TRANSACTIONS = [
-  { date: "2026-07-16", description: "Alaska Airlines ATMOS FOR BUSINESS BONUS", sign: "earn", flightPoints: 0, bonusPoints: 0, statusPoints: 100, redeemPoints: 0 },
-  { date: "2026-07-16", description: "Alaska Airlines HNL-ITO AS1092 J", sign: "earn", flightPoints: 500, bonusPoints: 750, statusPoints: 1000, redeemPoints: 0 },
-  { date: "2026-07-15", description: "Alaska Airlines ATMOS FOR BUSINESS BONUS", sign: "earn", flightPoints: 0, bonusPoints: 0, statusPoints: 100, redeemPoints: 0 },
-  { date: "2026-07-15", description: "Alaska Airlines ITO-HNL AS1101 J", sign: "earn", flightPoints: 500, bonusPoints: 750, statusPoints: 1000, redeemPoints: 0 },
-  { date: "2026-07-02", description: "Alaska Airlines HNL-ITO AS1052 O", sign: "earn", flightPoints: 500, bonusPoints: 250, statusPoints: 500, redeemPoints: 0 },
-  { date: "2026-07-02", description: "Alaska Airlines CTS-HND AS7412 O", sign: "earn", flightPoints: 510, bonusPoints: 255, statusPoints: 510, redeemPoints: 0 },
-  { date: "2026-07-02", description: "Alaska Airlines HND-HNL AS832 O", sign: "earn", flightPoints: 3854, bonusPoints: 1927, statusPoints: 3854, redeemPoints: 0 },
-  { date: "2026-06-30", description: "BANK OF HAWAII BANKOH VISA DEBIT CARD ACTIVITY", sign: "earn", flightPoints: 0, bonusPoints: 1000, statusPoints: 0, redeemPoints: 0 },
-  { date: "2026-06-25", description: "Alaska Airlines HND-CTS AS7423 Q", sign: "earn", flightPoints: 510, bonusPoints: 255, statusPoints: 510, redeemPoints: 0 },
-  { date: "2026-06-24", description: "Alaska Airlines ITO-HNL AS1021 Q", sign: "earn", flightPoints: 500, bonusPoints: 250, statusPoints: 500, redeemPoints: 0 },
-  { date: "2026-06-24", description: "Alaska Airlines HNL-HND AS863 Q", sign: "earn", flightPoints: 3854, bonusPoints: 1927, statusPoints: 3854, redeemPoints: 0 },
-  { date: "2026-05-31", description: "BANK OF HAWAII BANKOH VISA DEBIT CARD ACTIVITY", sign: "earn", flightPoints: 0, bonusPoints: 1000, statusPoints: 0, redeemPoints: 0 },
-  { date: "2026-05-25", description: "SPECIAL SERVICES PERKS BONUS POINTS 30K 2500 POINTS", sign: "earn", flightPoints: 0, bonusPoints: 2500, statusPoints: 0, redeemPoints: 0 },
-  { date: "2026-05-23", description: "Alaska Airlines ATMOS FOR BUSINESS BONUS", sign: "earn", flightPoints: 0, bonusPoints: 0, statusPoints: 75, redeemPoints: 0 },
-  { date: "2026-05-23", description: "Alaska Airlines HNL-ITO AS1042 Y", sign: "earn", flightPoints: 500, bonusPoints: 500, statusPoints: 750, redeemPoints: 0 },
-  { date: "2026-05-21", description: "Alaska Airlines ATMOS FOR BUSINESS BONUS", sign: "earn", flightPoints: 0, bonusPoints: 0, statusPoints: 75, redeemPoints: 0 },
-  { date: "2026-05-21", description: "Alaska Airlines ITO-HNL AS1021 Y", sign: "earn", flightPoints: 500, bonusPoints: 500, statusPoints: 750, redeemPoints: 0 },
-  { date: "2026-05-21", description: "SPECIAL SERVICES 2026 STATUS POINTS HEAD START", sign: "earn", flightPoints: 0, bonusPoints: 0, statusPoints: 20000, redeemPoints: 0 },
-  { date: "2026-05-07", description: "Alaska Airlines SAN-HNL AS94 N", sign: "earn", flightPoints: 2614, bonusPoints: 1307, statusPoints: 2614, redeemPoints: 0 },
-  { date: "2026-05-07", description: "Alaska Airlines HNL-ITO AS1112 N", sign: "earn", flightPoints: 500, bonusPoints: 250, statusPoints: 500, redeemPoints: 0 },
-  { date: "2026-05-07", description: "Alaska Airlines TPA-SAN AS433 N", sign: "earn", flightPoints: 2087, bonusPoints: 1044, statusPoints: 2087, redeemPoints: 0 },
-  { date: "2026-04-30", description: "BANK OF HAWAII BANKOH VISA DEBIT CARD ACTIVITY", sign: "earn", flightPoints: 0, bonusPoints: 1000, statusPoints: 0, redeemPoints: 0 },
-  { date: "2026-04-30", description: "Alaska Airlines SEA-TPA AS326 N", sign: "earn", flightPoints: 2520, bonusPoints: 1260, statusPoints: 2520, redeemPoints: 0 },
-  { date: "2026-04-29", description: "Alaska Airlines HNL-SEA AS842 N", sign: "earn", flightPoints: 2677, bonusPoints: 1339, statusPoints: 2677, redeemPoints: 0 },
-  { date: "2026-04-29", description: "Alaska Airlines ITO-HNL AS1101 N", sign: "earn", flightPoints: 500, bonusPoints: 250, statusPoints: 500, redeemPoints: 0 },
-  { date: "2026-03-31", description: "BANK OF HAWAII BANKOH VISA DEBIT CARD ACTIVITY", sign: "earn", flightPoints: 0, bonusPoints: 975, statusPoints: 0, redeemPoints: 0 },
-  { date: "2026-03-07", description: "SPECIAL SERVICES PERKS BONUS POINTS 10K 750 POINTS", sign: "earn", flightPoints: 0, bonusPoints: 750, statusPoints: 0, redeemPoints: 0 },
-  { date: "2026-03-06", description: "Alaska Airlines HNL-ITO AS8211 L", sign: "earn", flightPoints: 500, bonusPoints: 250, statusPoints: 500, redeemPoints: 0 },
-  { date: "2026-03-06", description: "Alaska Airlines SEA-HNL AS626 N", sign: "earn", flightPoints: 2677, bonusPoints: 1339, statusPoints: 2677, redeemPoints: 0 },
-  { date: "2026-03-06", description: "Alaska Airlines IAD-SEA AS351 N", sign: "earn", flightPoints: 2306, bonusPoints: 1153, statusPoints: 2306, redeemPoints: 0 },
-  { date: "2026-03-02", description: "Alaska Airlines SAN-IAD AS506 Q", sign: "earn", flightPoints: 2253, bonusPoints: 1127, statusPoints: 2253, redeemPoints: 0 },
-  { date: "2026-03-01", description: "Alaska Airlines HNL-SAN AS598 Q", sign: "earn", flightPoints: 2614, bonusPoints: 1307, statusPoints: 2614, redeemPoints: 0 },
-  { date: "2026-03-01", description: "Alaska Airlines ITO-HNL AS8228 L", sign: "earn", flightPoints: 500, bonusPoints: 250, statusPoints: 500, redeemPoints: 0 },
-  { date: "2026-02-28", description: "BANK OF HAWAII BANKOH VISA DEBIT CARD ACTIVITY", sign: "earn", flightPoints: 0, bonusPoints: 920, statusPoints: 0, redeemPoints: 0 },
-  { date: "2026-01-31", description: "BANK OF HAWAII BANKOH VISA DEBIT CARD ACTIVITY", sign: "earn", flightPoints: 0, bonusPoints: 872, statusPoints: 0, redeemPoints: 0 },
-  { date: "2026-01-21", description: "HAWAIIAN AIRLINES HNL-ITO HA1082 Q", sign: "earn", flightPoints: 500, bonusPoints: 375, statusPoints: 625, redeemPoints: 0 },
-  { date: "2026-01-20", description: "HAWAIIAN AIRLINES ITO-HNL HA1001 N", sign: "earn", flightPoints: 500, bonusPoints: 250, statusPoints: 500, redeemPoints: 0 },
-];
+// Where a trip was headed: it starts at the first leg's origin, and the destination is the
+// airport you stayed at longest (the farthest one breaks a tie). A round trip then reads
+// ITO to CTS rather than ITO to ITO. `legs` must be in date order.
+function tripEndpoints(legs) {
+  if (legs.length === 0) return { from: null, to: null };
+  const from = legs[0].from;
+  let to = legs[0].to;
+  let best = [-1, -1];
+  legs.forEach((l, i) => {
+    if (l.to === from) return;
+    const next = legs[i + 1];
+    const days =
+      next && isValidISODate(l.date) && isValidISODate(next.date) ? (new Date(next.date) - new Date(l.date)) / 86400000 : 0;
+    const score = [days, airportDistance(from, l.to)];
+    if (score[0] > best[0] || (score[0] === best[0] && score[1] > best[1])) {
+      best = score;
+      to = l.to;
+    }
+  });
+  return { from, to };
+}
+
+const legsOf = (items) =>
+  items
+    .map((t) => ({ t, r: getRoute(t) }))
+    .filter(({ r }) => r)
+    .map(({ t, r }) => ({ from: r.origin, to: r.dest, date: t.date, id: t.id }));
+
+// Legs flown on the same day may have been saved in any order, so put each one after the leg
+// that landed where it takes off.
+function chainLegs(legs) {
+  const rest = [...legs];
+  const out = [];
+  while (rest.length) {
+    const day = rest.filter((l) => l.date === rest[0].date);
+    const at = out.length ? out[out.length - 1].to : null;
+    const arrivals = new Set(day.map((l) => l.to));
+    const next = day.find((l) => l.from === at) || day.find((l) => !arrivals.has(l.from)) || day[0];
+    out.push(next);
+    rest.splice(rest.indexOf(next), 1);
+  }
+  return out;
+}
+
+function fmtDateRange(start, end) {
+  if (!start) return "";
+  if (!end || start === end) return fmtShortDate(start);
+  return monthKey(start) === monthKey(end)
+    ? `${fmtShortDate(start)} to ${new Date(end + "T00:00:00").getDate()}`
+    : `${fmtShortDate(start)} to ${fmtShortDate(end)}`;
+}
+
+const AIRLINES = { AS: "Alaska Airlines", HA: "Hawaiian Airlines" };
+function autoDescription({ origin, destination, flightNumber, fareClass }) {
+  if (origin.length !== 3 || destination.length !== 3) return "";
+  return [AIRLINES[flightNumber.slice(0, 2)] || "Flight", `${origin}-${destination}`, flightNumber, fareClass]
+    .filter(Boolean)
+    .join(" ");
+}
 
 function getTierInfo(statusPoints) {
   let current = null;
@@ -537,65 +557,6 @@ function getTierInfo(statusPoints) {
   // remaining Gold-to-Platinum span.
   const pct = next ? Math.min(100, Math.round((statusPoints / next.threshold) * 100)) : 100;
   return { current, next, pct };
-}
-
-function FlapNumber({ value }) {
-  const str = Number(value || 0).toLocaleString("en-US");
-  return (
-    <span className="flap-number">
-      {str.split("").map((ch, i) => (
-        <span className="flap-digit" key={i}>
-          {ch}
-        </span>
-      ))}
-    </span>
-  );
-}
-
-// Small donut showing progress toward one tier's status-point threshold, with points
-// remaining (or "Reached") underneath.
-const TIER_LIGHT_TEXT_MAP = { Silver: "#5a6b7d", Gold: "#8a6300", Platinum: "#0d6ba8", Titanium: "#6a3a96" };
-function TierDonut({ tier, statusPoints, theme }) {
-  const achieved = Math.min(statusPoints, tier.threshold);
-  const remaining = Math.max(0, tier.threshold - statusPoints);
-  const reached = statusPoints >= tier.threshold;
-  const displayColor = theme === "light" ? TIER_LIGHT_TEXT_MAP[tier.name] || tier.color : tier.color;
-  const data = [
-    { name: "achieved", value: achieved },
-    { name: "remaining", value: remaining || 0.0001 },
-  ];
-  return (
-    <div className="tier-donut">
-      <div className="tier-donut-chart">
-        <ResponsiveContainer width="100%" height={92}>
-          <PieChart>
-            <Pie
-              data={data}
-              dataKey="value"
-              startAngle={90}
-              endAngle={-270}
-              innerRadius={28}
-              outerRadius={40}
-              paddingAngle={reached ? 0 : 2}
-              stroke="none"
-              isAnimationActive={false}
-            >
-              <Cell fill={displayColor} />
-              <Cell fill={theme === "light" ? "rgba(20,30,50,0.10)" : "rgba(255,255,255,0.14)"} />
-            </Pie>
-          </PieChart>
-        </ResponsiveContainer>
-        <div className="tier-donut-center" style={{ color: displayColor }}>
-          {reached ? <Check size={18} /> : `${Math.round((achieved / tier.threshold) * 100)}%`}
-        </div>
-      </div>
-      <div className="tier-donut-name" style={{ color: displayColor }}>
-        {tier.name}
-      </div>
-      <div className="tier-donut-sub">{reached ? "Reached" : `${remaining.toLocaleString()} pts left`}</div>
-      {TIER_BENEFITS[tier.name] && <div className="tier-donut-benefit">{TIER_BENEFITS[tier.name].highlight}</div>}
-    </div>
-  );
 }
 
 function Modal({ title, onClose, children }) {
@@ -702,14 +663,13 @@ function AvatarCircle({ user, size = 40 }) {
 }
 
 // ---------- storage ----------
-async function loadTx() {
-  try {
-    const res = await window.storage.get("atmos-transactions", false);
-    return res ? JSON.parse(res.value) : [];
-  } catch {
-    return [];
-  }
+// Reads throw when the server can't be reached. Treating a failed read as "no data" would
+// let the next save overwrite everything with an empty list.
+async function readJSON(key, fallback) {
+  const res = await window.storage.get(key, false);
+  return res ? JSON.parse(res.value) : fallback;
 }
+const loadTx = () => readJSON("atmos-transactions", []);
 async function saveTx(tx) {
   try {
     await window.storage.set("atmos-transactions", JSON.stringify(tx), false);
@@ -718,25 +678,14 @@ async function saveTx(tx) {
   }
 }
 async function loadGoals() {
-  try {
-    const res = await window.storage.get("atmos-goals", false);
-    if (res) return JSON.parse(res.value);
-  } catch {
-    /* fall through to migration check */
-  }
+  const goals = await readJSON("atmos-goals", null);
+  if (goals) return goals;
   // Migrate a previously-saved single goal into the new list-based format, once.
-  try {
-    const old = await window.storage.get("atmos-goal", false);
-    if (old) {
-      const singleGoal = JSON.parse(old.value);
-      const migrated = singleGoal ? [{ id: "migrated", ...singleGoal }] : [];
-      await window.storage.set("atmos-goals", JSON.stringify(migrated), false);
-      return migrated;
-    }
-  } catch {
-    /* no legacy goal either — fine */
-  }
-  return [];
+  const single = await readJSON("atmos-goal", null);
+  if (!single) return [];
+  const migrated = [{ id: "migrated", ...single }];
+  await saveGoals(migrated);
+  return migrated;
 }
 async function saveGoals(goals) {
   try {
@@ -745,29 +694,7 @@ async function saveGoals(goals) {
     /* best effort */
   }
 }
-async function loadSeededFlag() {
-  try {
-    const res = await window.storage.get("atmos-seeded", false);
-    return !!res;
-  } catch {
-    return false;
-  }
-}
-async function markSeeded() {
-  try {
-    await window.storage.set("atmos-seeded", "true", false);
-  } catch {
-    /* best effort */
-  }
-}
-async function loadOpeningBalance() {
-  try {
-    const res = await window.storage.get("atmos-opening-balance", false);
-    return res ? JSON.parse(res.value) : null;
-  } catch {
-    return null;
-  }
-}
+const loadOpeningBalance = () => readJSON("atmos-opening-balance", null);
 async function saveOpeningBalance(ob) {
   try {
     await window.storage.set("atmos-opening-balance", JSON.stringify(ob), false);
@@ -775,14 +702,7 @@ async function saveOpeningBalance(ob) {
     /* best effort */
   }
 }
-async function loadLifetimeStart() {
-  try {
-    const res = await window.storage.get("atmos-lifetime-start", false);
-    return res ? JSON.parse(res.value) : null;
-  } catch {
-    return null;
-  }
-}
+const loadLifetimeStart = () => readJSON("atmos-lifetime-start", null);
 async function saveLifetimeStart(ls) {
   try {
     await window.storage.set("atmos-lifetime-start", JSON.stringify(ls), false);
@@ -790,14 +710,7 @@ async function saveLifetimeStart(ls) {
     /* best effort */
   }
 }
-async function loadTrips() {
-  try {
-    const res = await window.storage.get("atmos-trips", false);
-    return res ? JSON.parse(res.value) : [];
-  } catch {
-    return [];
-  }
-}
+const loadTrips = () => readJSON("atmos-trips", []);
 async function saveTrips(trips) {
   try {
     await window.storage.set("atmos-trips", JSON.stringify(trips), false);
@@ -805,14 +718,7 @@ async function saveTrips(trips) {
     /* best effort */
   }
 }
-async function loadCredits() {
-  try {
-    const res = await window.storage.get("atmos-credits", false);
-    return res ? JSON.parse(res.value) : [];
-  } catch {
-    return [];
-  }
-}
+const loadCredits = () => readJSON("atmos-credits", []);
 async function saveCredits(credits) {
   try {
     await window.storage.set("atmos-credits", JSON.stringify(credits), false);
@@ -820,14 +726,7 @@ async function saveCredits(credits) {
     /* best effort */
   }
 }
-async function loadDismissedSuggestions() {
-  try {
-    const res = await window.storage.get("atmos-dismissed-trip-suggestions", false);
-    return res ? JSON.parse(res.value) : [];
-  } catch {
-    return [];
-  }
-}
+const loadDismissedSuggestions = () => readJSON("atmos-dismissed-trip-suggestions", []);
 async function saveDismissedSuggestions(list) {
   try {
     await window.storage.set("atmos-dismissed-trip-suggestions", JSON.stringify(list), false);
@@ -874,7 +773,7 @@ export default function AtmosTracker({
   const [lastImportAt, setLastImportAt] = useState(null);
   const [theme, setTheme] = useState("dark");
   const [lastExportAt, setLastExportAt] = useState(null);
-  const [activityView, setActivityView] = useState("date"); // 'date' | 'trip'
+  const [activityView, setActivityView] = useState("trip"); // 'trip' | 'date'
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState(() => new Set());
   const [groupingSuggestion, setGroupingSuggestion] = useState(null); // chain being named, or 'selection'
@@ -892,19 +791,23 @@ export default function AtmosTracker({
   const [collapsedYears, setCollapsedYears] = useState(() => new Set());
   const [collapsedMonths, setCollapsedMonths] = useState(() => new Set());
   const [importResult, setImportResult] = useState(null);
-  const [logoFailed, setLogoFailed] = useState(false);
-  const [tab, setTab] = useState("overview");
+  const [tab, setTab] = useState("home"); // 'home' | 'trips' | 'status'
+  const [openTripId, setOpenTripId] = useState(null);
+  const [loadError, setLoadError] = useState(false);
+  const [toast, setToast] = useState(null);
+  const toastTimer = useRef(null);
+  const returnScroll = useRef(0);
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeModal, setActiveModal] = useState(null); // 'profile' | 'password' | 'import' | 'opening' | 'goal' | null
   const fileInputRef = useRef(null);
   const hasSeededCollapse = useRef(false);
 
-  useEffect(() => {
-    (async () => {
-      const [tx, g, seeded, ob, ls, tr, ds, li, le, cr, th] = await Promise.all([
+  const loadAll = async () => {
+    setLoadError(false);
+    try {
+      const [tx, g, ob, ls, tr, ds, li, le, cr, th] = await Promise.all([
         loadTx(),
         loadGoals(),
-        loadSeededFlag(),
         loadOpeningBalance(),
         loadLifetimeStart(),
         loadTrips(),
@@ -914,16 +817,9 @@ export default function AtmosTracker({
         loadCredits(),
         loadTimestamp("atmos-theme"),
       ]);
-      if (!seeded && tx.length === 0) {
-        const seeded_tx = migrateFlightFields(SEED_TRANSACTIONS.map((s) => ({ id: uid(), ...s }))).migrated;
-        setTransactions(seeded_tx);
-        saveTx(seeded_tx);
-        markSeeded();
-      } else {
-        const { migrated, changed } = migrateFlightFields(tx);
-        setTransactions(migrated);
-        if (changed) saveTx(migrated);
-      }
+      const { migrated, changed } = migrateFlightFields(tx);
+      setTransactions(migrated);
+      if (changed) saveTx(migrated);
       setGoals(g);
       setOpeningBalance(ob);
       setLifetimeStart(ls);
@@ -963,8 +859,19 @@ export default function AtmosTracker({
       setCredits(migratedCredits);
 
       setLoaded(true);
-    })();
+    } catch {
+      setLoadError(true);
+    }
+  };
+  useEffect(() => {
+    loadAll();
   }, []);
+
+  // The page behind the app follows the theme too, including the phone's status bar.
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "light" ? "#ebf1f1" : "#062a31");
+  }, [theme]);
 
   // Default to only the current year expanded — once, the first time data is available.
   useEffect(() => {
@@ -985,15 +892,22 @@ export default function AtmosTracker({
   }, [loaded, transactions]);
 
   const doRefresh = async () => {
-    const [tx, g, ob, ls, tr, ds, cr] = await Promise.all([
-      loadTx(),
-      loadGoals(),
-      loadOpeningBalance(),
-      loadLifetimeStart(),
-      loadTrips(),
-      loadDismissedSuggestions(),
-      loadCredits(),
-    ]);
+    let fresh;
+    try {
+      fresh = await Promise.all([
+        loadTx(),
+        loadGoals(),
+        loadOpeningBalance(),
+        loadLifetimeStart(),
+        loadTrips(),
+        loadDismissedSuggestions(),
+        loadCredits(),
+      ]);
+    } catch {
+      showToast("Couldn't refresh. Check your connection.");
+      return;
+    }
+    const [tx, g, ob, ls, tr, ds, cr] = fresh;
     const { migrated: migratedTx } = migrateFlightFields(tx);
     setTransactions(migratedTx);
     setGoals(g);
@@ -1017,7 +931,8 @@ export default function AtmosTracker({
   useEffect(() => {
     const PULL_THRESHOLD = 64;
     const onTouchStart = (e) => {
-      if (window.scrollY <= 0 && !refreshing) {
+      const inOverlay = e.target.closest?.(".sheet, .modal-backdrop, .menu-backdrop");
+      if (window.scrollY <= 0 && !refreshing && !inOverlay && document.querySelector(".board-main")) {
         touchStartY.current = e.touches[0].clientY;
         pullActive.current = true;
       } else {
@@ -1059,6 +974,28 @@ export default function AtmosTracker({
       window.removeEventListener("touchend", onTouchEnd);
     };
   }, [refreshing]);
+
+  const showToast = (message) => {
+    clearTimeout(toastTimer.current);
+    setToast(message);
+    toastTimer.current = setTimeout(() => setToast(null), 3000);
+  };
+  const goTab = (next) => {
+    setTab(next);
+    setOpenTripId(null);
+    exitSelectMode();
+    window.scrollTo(0, 0);
+  };
+  const openTrip = (id) => {
+    returnScroll.current = window.scrollY;
+    setExpandedTxId(null);
+    setOpenTripId(id);
+    window.scrollTo(0, 0);
+  };
+  const closeTrip = () => {
+    setOpenTripId(null);
+    requestAnimationFrame(() => window.scrollTo(0, returnScroll.current));
+  };
 
   const persistTx = (next) => {
     setTransactions(next);
@@ -1130,13 +1067,19 @@ export default function AtmosTracker({
     setTheme(next);
     saveTimestamp("atmos-theme", next);
   };
-  const chartGridStroke = theme === "light" ? "rgba(20,30,50,0.14)" : "rgba(255,255,255,0.16)";
-  const chartAxisColor = theme === "light" ? "#5a6b7d" : "#aebdc9";
-  const chartTooltipBg = theme === "light" ? "#ffffff" : "#1b365d";
-  const chartTooltipBorder = theme === "light" ? "1px solid rgba(20,30,50,0.18)" : "1px solid rgba(255,255,255,0.18)";
-  const chartLabelColor = theme === "light" ? "#16233d" : "#e8f1f5";
-  const TIER_LIGHT_TEXT = { Silver: "#5a6b7d", Gold: "#8a6300", Platinum: "#0d6ba8", Titanium: "#6a3a96" };
-  const tierTextColor = (t) => (t ? (theme === "light" ? TIER_LIGHT_TEXT[t.name] || t.color : t.color) : null);
+  const chartTick = { fill: "var(--muted)", fontSize: 12 };
+  const chartTooltip = {
+    contentStyle: {
+      background: "var(--raised)",
+      border: "none",
+      borderRadius: 14,
+      fontSize: 13,
+      color: "var(--ink)",
+    },
+    itemStyle: { color: "var(--ink)" },
+    labelStyle: { color: "var(--muted)" },
+    cursor: { stroke: "var(--line)" },
+  };
   const addCredit = (data) => persistCredits([...credits, { id: uid(), ...data }]);
   const updateCredit = (id, patch) => persistCredits(credits.map((c) => (c.id === id ? { ...c, ...patch } : c)));
   const deleteCredit = (id) => persistCredits(credits.filter((c) => c.id !== id));
@@ -1147,7 +1090,7 @@ export default function AtmosTracker({
   const renderUsedCreditChip = (c) => {
     const issuingTrip = trips.find((t) => t.id === c.issuedFromTripId);
     return (
-      <span className="trip-tag trip-tag-cost" key={c.id}>
+      <span className="trip-tag" key={c.id}>
         Paid via credit {c.certificateNumber}
         {c.amount ? ` ($${c.amount.toLocaleString()})` : ""}
         {issuingTrip ? ` from ${issuingTrip.name}` : ""}
@@ -1159,7 +1102,7 @@ export default function AtmosTracker({
   const renderTripCreditChip = (c) => {
     const usedOnTrip = c.usedOnTripId ? trips.find((t) => t.id === c.usedOnTripId) : null;
     return (
-      <span className="trip-confirmation" key={c.id}>
+      <span className="trip-tag" key={c.id}>
         Credit: {c.certificateNumber}
         {c.amount ? ` ($${c.amount.toLocaleString()})` : ""}
         {c.expirationDate && isValidISODate(c.expirationDate) ? ` \u2013 exp. ${fmtDate(c.expirationDate)}` : ""}
@@ -1628,36 +1571,159 @@ function buildYearMonthGroups(source) {
     return chains.filter((c) => !dismissedSuggestions.includes(chainSignature(c)));
   }, [confirmedTransactions, dismissedSuggestions]);
 
-  const renderReviewRow = (t) => {
-    if (editingTxId === t.id) {
-      return (
-        <ActivityEditor
-          existingTransactions={transactions}
-          key={t.id}
-          initial={t}
-          trips={trips}
-          onSave={(tx) => {
-            const resolved = resolveTripField(tx);
-            persistTx(transactions.map((x) => (x.id === t.id ? { id: t.id, ...resolved } : x)));
-            setEditingTxId(null);
-          }}
-          onCancel={() => setEditingTxId(null)}
-        />
-      );
+  // Every trip as one card's worth of data: flown and upcoming legs together.
+  const tripViews = useMemo(
+    () =>
+      trips.map((trip) => {
+        const byDate = transactions
+          .filter((t) => t.tripId === trip.id)
+          .sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+        const legs = chainLegs(legsOf(byDate));
+        const legOrder = new Map(legs.map((l, i) => [l.id, i]));
+        const items = byDate
+          .slice()
+          .sort(
+            (a, b) =>
+              (a.date || "").localeCompare(b.date || "") || (legOrder.get(a.id) ?? 999) - (legOrder.get(b.id) ?? 999)
+          );
+        const dates = items.map((t) => t.date).filter(isValidISODate);
+        return {
+          trip,
+          items,
+          legs,
+          ...tripEndpoints(legs),
+          upcoming: items.some((t) => t.planned),
+          startDate: dates[0] || null,
+          endDate: dates[dates.length - 1] || null,
+          pts: items.reduce((s, t) => s + pointsDelta(t), 0),
+          sp: items.reduce((s, t) => s + (t.statusUnconfirmed ? 0 : t.statusPoints || 0), 0),
+        };
+      }),
+    [trips, transactions]
+  );
+  const today = todayISO();
+  const upcomingTrips = tripViews
+    .filter((v) => v.upcoming)
+    .sort((a, b) => (a.startDate || "").localeCompare(b.startDate || ""));
+  const pastTrips = tripViews
+    .filter((v) => !v.upcoming)
+    .sort((a, b) => (b.startDate || "").localeCompare(a.startDate || ""));
+  const nextTrip = upcomingTrips.find((v) => (v.endDate || "") >= today) || null;
+  const featuredTrip = nextTrip || pastTrips.find((v) => v.startDate) || null;
+  const openTripView = tripViews.find((v) => v.trip.id === openTripId) || null;
+
+  const yearLegs = useMemo(() => {
+    const flown = confirmedTransactions.filter((t) => isValidISODate(t.date));
+    const inYear = legsOf(flown.filter((t) => viewYear === "all" || yearOf(t.date) === viewYear));
+    return inYear.length ? inYear : legsOf(flown);
+  }, [confirmedTransactions, viewYear]);
+  const homeLegs = useMemo(
+    () => (featuredTrip ? [...yearLegs, ...featuredTrip.legs] : yearLegs),
+    [yearLegs, featuredTrip?.trip.id, transactions]
+  );
+
+  // The latest month with anything in it, for the "+9,796 in July" line under the balance.
+  const latestMonth = useMemo(() => {
+    const dated = confirmedTransactions.filter((t) => isValidISODate(t.date) && t.date <= today);
+    if (dated.length === 0) return null;
+    const key = dated.map((t) => monthKey(t.date)).sort().pop();
+    const pts = dated.filter((t) => monthKey(t.date) === key).reduce((s, t) => s + pointsDelta(t), 0);
+    return { pts, label: monthLabelLong(`${key}-01`) };
+  }, [confirmedTransactions, today]);
+
+  // Status earned in one year is held through the end of the next, so early in a new year
+  // you still have last year's tier even though this year's points are back at zero.
+  const tierRank = (t) => (t ? TIERS.indexOf(t) : -1);
+  const heldFromLastYear = tierRank(prevTierInfo.current) > tierRank(tierInfoThisYear.current);
+  const heldTier = heldFromLastYear ? prevTierInfo.current : tierInfoThisYear.current;
+  const heldThrough = heldFromLastYear ? yearNow : yearNow + 1;
+
+  const passFor = (v, extra = {}) => (
+    <BoardingPass
+      key={v.trip.id}
+      title={v.trip.name}
+      dates={fmtDateRange(v.startDate, v.endDate)}
+      from={v.from}
+      to={v.to}
+      facts={[
+        { label: v.upcoming ? "Est. points" : "Points", value: v.pts },
+        { label: v.upcoming ? "Est. status" : "Status", value: v.sp },
+        { label: "Flights", value: String(v.legs.length) },
+      ]}
+      onClick={() => openTrip(v.trip.id)}
+      {...extra}
+    />
+  );
+
+  const saveEntry = (tx) => {
+    const editing = editingTxId && transactions.find((x) => x.id === editingTxId);
+    const resolved = resolveTripField(tx);
+    if (editing) {
+      persistTx(transactions.map((x) => (x.id === editing.id ? { id: editing.id, ...resolved } : x)));
+    } else {
+      persistTx([...transactions, { id: uid(), ...resolved }]);
     }
+    setAdding(false);
+    setEditingTxId(null);
+    showToast(editing ? "Changes saved" : "Added");
+  };
+
+  const tripTags = (trip) => {
+    const made = creditsForTrip(trip.id);
+    const usedHere = creditsUsedOnTrip(trip.id);
+    const cost = [
+      trip.costPoints ? `${trip.costPoints.toLocaleString()} points` : "",
+      trip.costCash ? `$${trip.costCash.toLocaleString()}` : "",
+    ].filter(Boolean);
+    if (!cost.length && !trip.paidWork && !trip.paidPersonal && !trip.confirmationCode && !trip.ticketNumber && !made.length && !usedHere.length)
+      return null;
+    return (
+      <div className="trip-meta-row">
+        {cost.length > 0 && <span className="trip-tag">Cost {cost.join(" + ")}</span>}
+        {trip.paidWork && <span className="trip-tag">Work</span>}
+        {trip.paidPersonal && <span className="trip-tag">Personal</span>}
+        {trip.confirmationCode && <span className="trip-tag">Confirmation {trip.confirmationCode}</span>}
+        {trip.ticketNumber && <span className="trip-tag">Ticket {trip.ticketNumber}</span>}
+        {usedHere.map((c) => renderUsedCreditChip(c))}
+        {made.map((c) => renderTripCreditChip(c))}
+      </div>
+    );
+  };
+
+  const yearSelect = (
+    <select
+      className="year-select"
+      aria-label="Year"
+      value={viewYear}
+      onChange={(e) => setViewYear(e.target.value === "all" ? "all" : Number(e.target.value))}
+    >
+      {availableYears.map((y) => (
+        <option key={y} value={y}>
+          {y}
+        </option>
+      ))}
+      <option value="all">All time</option>
+    </select>
+  );
+  const menuButton = (
+    <button className="round-btn" onClick={() => setMenuOpen(true)} aria-label="Open menu">
+      <Menu size={20} strokeWidth={1.8} />
+    </button>
+  );
+
+  const renderReviewRow = (t) => {
     return (
       <div key={t.id} className="planned-card review-card">
         <div className="tx-date">{fmtDate(t.date)}</div>
-        <div className="planned-desc">{t.description}</div>
+        <div className="planned-desc">{rowTitle(t)}</div>
         <div className="planned-est">
-          Alaska's export showed 0 status points for this flight &mdash; suggested{" "}
-          <strong className="pos">{t.statusPoints.toLocaleString()} sp</strong> (equal to flight points)
+          Alaska's export showed 0 status points for this flight. We suggest{" "}
+          <strong className="pos">{t.statusPoints.toLocaleString()} status points</strong>, the same as its flight points.
         </div>
         <div className="expanded-actions">
           <button
             className="btn btn-ghost btn-sm expanded-btn"
             onClick={() => {
-              setAdding(false);
               setEditingTxId(t.id);
             }}
           >
@@ -1669,7 +1735,7 @@ function buildYearMonthGroups(source) {
               persistTx(transactions.map((x) => (x.id === t.id ? { ...x, statusUnconfirmed: false } : x)))
             }
           >
-            <Check size={14} /> Confirm {t.statusPoints.toLocaleString()} sp
+            <Check size={16} /> Confirm
           </button>
         </div>
       </div>
@@ -1677,40 +1743,23 @@ function buildYearMonthGroups(source) {
   };
 
   const renderPlannedRow = (t) => {
-    if (editingTxId === t.id) {
-      return (
-        <ActivityEditor
-          existingTransactions={transactions}
-          key={t.id}
-          initial={t}
-          trips={trips}
-          onSave={(tx) => {
-            const resolved = resolveTripField(tx);
-            persistTx(transactions.map((x) => (x.id === t.id ? { id: t.id, ...resolved } : x)));
-            setEditingTxId(null);
-          }}
-          onCancel={() => setEditingTxId(null)}
-        />
-      );
-    }
     const total = pointsDelta(t);
     const sp = t.statusPoints || 0;
     return (
       <div key={t.id} className="planned-card">
         <div className="tx-date">{fmtDate(t.date)}</div>
-        <div className="planned-desc">{t.description}</div>
+        <div className="planned-desc">{rowTitle(t)}</div>
         <div className="planned-est">
           Est.{" "}
           <strong className={total >= 0 ? "pos" : "neg"}>
             {total >= 0 ? "+" : ""}
-            {total.toLocaleString()} pts
+            {total.toLocaleString()} points
           </strong>
-          {sp ? <span className="preview-sp"> &middot; +{sp.toLocaleString()} sp</span> : null}
+          {sp ? `, +${sp.toLocaleString()} status` : null}
         </div>
         {isValidISODate(t.date) && (
           <button
-            className="flightaware-link"
-            style={{ background: "none", border: "none", cursor: "pointer", padding: 0 }}
+            className="link-btn"
             onClick={() => downloadTextFile(`trip-${t.date}.ics`, buildICS(t), "text/calendar")}
           >
             <Plus size={13} /> Add to calendar
@@ -1720,7 +1769,6 @@ function buildYearMonthGroups(source) {
           <button
             className="btn btn-ghost btn-sm expanded-btn"
             onClick={() => {
-              setAdding(false);
               setEditingTxId(t.id);
             }}
           >
@@ -1730,7 +1778,7 @@ function buildYearMonthGroups(source) {
             className="btn btn-primary btn-sm expanded-btn"
             onClick={() => persistTx(transactions.map((x) => (x.id === t.id ? { ...x, planned: false } : x)))}
           >
-            <Check size={14} /> Confirm flown
+            <Check size={16} /> I flew it
           </button>
           <button
             className="btn btn-ghost btn-sm expanded-btn danger-text"
@@ -1759,7 +1807,7 @@ function buildYearMonthGroups(source) {
                 {yg.year}
               </span>
               <span className="group-subtotal">
-                {fmtSigned(yg.pts)} pts &middot; {fmtSigned(yg.sp)} sp
+                {fmtSigned(yg.pts)} pts, {fmtSigned(yg.sp)} status
               </span>
             </button>
             {yearExpanded &&
@@ -1777,7 +1825,7 @@ function buildYearMonthGroups(source) {
                         {mg.label}
                       </span>
                       <span className="group-subtotal">
-                        {fmtSigned(mg.pts)} pts &middot; {fmtSigned(mg.sp)} sp
+                        {fmtSigned(mg.pts)} pts, {fmtSigned(mg.sp)} status
                       </span>
                     </button>
                     {monthExpanded && <div className="log-list">{mg.items.map((t) => renderActivityRow(t))}</div>}
@@ -1791,22 +1839,6 @@ function buildYearMonthGroups(source) {
   );
 
   const renderActivityRow = (t) => {
-    if (editingTxId === t.id) {
-      return (
-        <ActivityEditor
-          existingTransactions={transactions}
-          key={t.id}
-          initial={t}
-          trips={trips}
-          onSave={(tx) => {
-            const resolved = resolveTripField(tx);
-            persistTx(transactions.map((x) => (x.id === t.id ? { id: t.id, ...resolved } : x)));
-            setEditingTxId(null);
-          }}
-          onCancel={() => setEditingTxId(null)}
-        />
-      );
-    }
     return (
       <ActivityRow
         key={t.id}
@@ -1814,7 +1846,6 @@ function buildYearMonthGroups(source) {
         expanded={expandedTxId === t.id}
         onToggleExpand={() => setExpandedTxId(expandedTxId === t.id ? null : t.id)}
         onEdit={() => {
-          setAdding(false);
           setExpandedTxId(null);
           setEditingTxId(t.id);
         }}
@@ -1829,67 +1860,716 @@ function buildYearMonthGroups(source) {
     );
   };
 
-  return (
-    <div className={`app-root ${theme === "light" ? "theme-light" : ""}`}>
-      <style>{CSS}</style>
+  const HOME_PAD = { top: 84, bottom: 86, left: 34, right: 40 };
+  const homePad = useMemo(() => HOME_PAD, []);
+  const tripPad = useMemo(() => ({ top: 88, bottom: 92, left: 48, right: 48 }), []);
+  const query = searchQuery.trim().toLowerCase();
+  const matchesQuery = (v) =>
+    !query ||
+    v.trip.name.toLowerCase().includes(query) ||
+    v.items.some((t) => `${t.description || ""} ${t.notes || ""}`.toLowerCase().includes(query));
+  const pastByYear = [];
+  pastTrips.filter(matchesQuery).forEach((v) => {
+    const year = v.startDate ? yearOf(v.startDate) : "No date";
+    const last = pastByYear[pastByYear.length - 1];
+    if (last && last.year === year) last.trips.push(v);
+    else pastByYear.push({ year, trips: [v] });
+  });
+  const editingTx = editingTxId ? transactions.find((t) => t.id === editingTxId) : null;
 
-      <header className="board-header">
-        <button className="hamburger-btn" onClick={() => setMenuOpen(true)} aria-label="Open menu">
-          <Menu size={22} />
-        </button>
-        <div className="board-brand">
-          {logoFailed ? (
-            <Sparkles size={64} strokeWidth={1.6} />
-          ) : (
-            <img src="/b31sb3lrs6tg1.png" alt="" className="brand-logo" onError={() => setLogoFailed(true)} />
-          )}
-          <span className="brand-title">Atmos Tracker</span>
+  const homeScreen = (
+    <>
+      <div className="hero">
+        <RouteMap
+          legs={homeLegs}
+          highlight={featuredTrip ? featuredTrip.legs : undefined}
+          height={310}
+          pad={homePad}
+          label="Map of your flights"
+        />
+        <header className="hero-head">
+          <span className="wordmark">Atmos Tracker</span>
+          {menuButton}
+        </header>
+        <div className="hero-points">
+          <span className="label">Atmos points</span>
+          <h1 className="big-number">{balance.toLocaleString()}</h1>
+          <div className="hero-sub">
+            <span>
+              Worth about{" "}
+              <strong>${((balance * CENTS_PER_POINT) / 100).toLocaleString(undefined, { maximumFractionDigits: 0 })}</strong>
+            </span>
+            {latestMonth && (
+              <span>
+                <em>{fmtSigned(latestMonth.pts)}</em> in {latestMonth.label}
+              </span>
+            )}
+          </div>
         </div>
-        <p className="board-sub">Unofficial Companion - ATMOS REWARDS Points &amp; Status</p>
-      </header>
+      </div>
 
-      <div className="tab-switch">
-        <button className={`tab-btn ${tab === "overview" ? "active" : ""}`} onClick={() => setTab("overview")}>
-          Overview
+      <div className="stack">
+        {benefitsExpiringSoon && !dismissedReminders.has("expiring") && (
+          <div className="reminder-banner">
+            <span>
+              Your {yearNow - 1} {prevTierInfo.current.name} benefits end Dec 31, {daysUntilYearEnd}{" "}
+              {daysUntilYearEnd === 1 ? "day" : "days"} from now. For {yearNow + 1} you have{" "}
+              {tierInfoThisYear.current ? tierInfoThisYear.current.name : "no tier yet"}.
+            </span>
+            <button
+              className="icon-btn"
+              onClick={() => setDismissedReminders((prev) => new Set(prev).add("expiring"))}
+              aria-label="Dismiss"
+            >
+              <X size={16} />
+            </button>
+          </div>
+        )}
+        {closeToNextTier && !dismissedReminders.has("close-tier") && (
+          <div className="reminder-banner">
+            <span>
+              Just {remainingToNextTierThisYear.toLocaleString()} status points from{" "}
+              <strong>{tierInfoThisYear.next.name}</strong> this year!
+            </span>
+            <button
+              className="icon-btn"
+              onClick={() => setDismissedReminders((prev) => new Set(prev).add("close-tier"))}
+              aria-label="Dismiss"
+            >
+              <X size={16} />
+            </button>
+          </div>
+        )}
+        {reviewTransactions.length > 0 && (
+          <button className="reminder-banner" onClick={() => goTab("trips")}>
+            <span>
+              {reviewTransactions.length === 1
+                ? "1 flight needs its status points confirmed."
+                : `${reviewTransactions.length} flights need their status points confirmed.`}
+            </span>
+            <ChevronRight size={18} />
+          </button>
+        )}
+
+        <button className="card tier-card" onClick={() => goTab("status")}>
+          <TierGauge value={statusThisYearAlways} tiers={TIERS} compact />
+          <span className="tier-card-text">
+            <span className="display-md">{heldTier ? heldTier.name : "No tier yet"}</span>
+            <span className="muted">
+              {tierInfoThisYear.next ? (
+                <>
+                  <strong className="num">{remainingToNextTierThisYear.toLocaleString()}</strong> to{" "}
+                  {tierInfoThisYear.next.name}
+                </>
+              ) : (
+                "Top tier reached"
+              )}
+            </span>
+          </span>
         </button>
-        <button className={`tab-btn ${tab === "activity" ? "active" : ""}`} onClick={() => setTab("activity")}>
-          Activity
+
+        {featuredTrip ? (
+          passFor(featuredTrip, { solid: true, tag: nextTrip ? "Next trip" : null })
+        ) : (
+          <div className="card empty-card">
+            <span className="display-sm">{transactions.length ? "No trips yet" : "Log your first flight"}</span>
+            <p className="muted">
+              {transactions.length
+                ? "Group your flights into a trip and it shows up here as a boarding pass."
+                : "Tap the plus button to add one, or import your activity from alaskaair.com."}
+            </p>
+            {!transactions.length && (
+              <button className="btn btn-primary" onClick={() => setActiveModal("import")}>
+                <Upload size={16} /> Import CSV
+              </button>
+            )}
+          </div>
+        )}
+
+        <div className="section-head">
+          <h2>{viewYear === "all" ? "All time" : `Your ${viewYear}`}</h2>
+          {yearSelect}
+        </div>
+
+        <div className="card">
+          {pointsChart.length > 1 && (
+            <>
+              <div className="card-head">
+                <span>Points balance</span>
+                {viewYear !== "all" && (
+                  <button className="link-btn" onClick={() => setActiveModal("yearReview")}>
+                    Year in review
+                  </button>
+                )}
+              </div>
+              <ResponsiveContainer width="100%" height={150}>
+                <LineChart data={pointsChart} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                  <CartesianGrid stroke="var(--line)" vertical={false} />
+                  <XAxis dataKey="date" tick={chartTick} axisLine={false} tickLine={false} minTickGap={14} />
+                  <YAxis tick={chartTick} axisLine={false} tickLine={false} width={40} tickFormatter={fmtAxisK} />
+                  <Tooltip {...chartTooltip} formatter={(v) => [v.toLocaleString(), "Points"]} />
+                  <Line
+                    type="monotone"
+                    dataKey="value"
+                    stroke="var(--accent)"
+                    strokeWidth={3}
+                    strokeLinecap="round"
+                    dot={false}
+                    activeDot={{ r: 6, fill: "var(--ink)", stroke: "none" }}
+                    isAnimationActive={false}
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            </>
+          )}
+          <div className={`stat-grid ${pointsChart.length > 1 ? "stat-grid-ruled" : ""}`}>
+            <span className="stat">
+              <span>Flight points</span>
+              <strong>{totals.flight.toLocaleString()}</strong>
+            </span>
+            <span className="stat">
+              <span>Bonus points</span>
+              <strong>{totals.bonus.toLocaleString()}</strong>
+            </span>
+            <span className="stat">
+              <span>Status points</span>
+              <strong>{totals.status.toLocaleString()}</strong>
+            </span>
+            {openingBalance?.amount ? (
+              <span className="stat">
+                <span>Beginning balance</span>
+                <strong>{openingBalance.amount.toLocaleString()}</strong>
+              </span>
+            ) : null}
+          </div>
+        </div>
+
+        {goals.map((g) => {
+          const pct = Math.max(0, Math.min(100, Math.round((balance / g.amount) * 100)));
+          const remainingFlights = flightsToReachGoal(g.amount);
+          return (
+            <div className="card" key={g.id}>
+              <div className="card-head">
+                <span className="display-sm">{g.label || "Savings goal"}</span>
+                <button className="link-btn" onClick={() => setActiveModal(`goal-edit-${g.id}`)}>
+                  Edit
+                </button>
+              </div>
+              <div className="figure-row">
+                <strong className="num">{balance.toLocaleString()}</strong>
+                <span className="muted">of {g.amount.toLocaleString()} points</span>
+              </div>
+              <div className="bar">
+                <div style={{ width: `${pct}%` }} />
+              </div>
+              {remainingFlights ? (
+                <p className="hint">
+                  About {remainingFlights.toLocaleString()} more flight{remainingFlights === 1 ? "" : "s"} at your average of{" "}
+                  {avgPointsPerFlight.toLocaleString()} points each.
+                </p>
+              ) : balance >= g.amount ? (
+                <p className="hint">You have enough for this one.</p>
+              ) : null}
+            </div>
+          );
+        })}
+
+        <button className="card" onClick={() => setActiveModal("lifetime")}>
+          <span className="card-head">
+            <span>Lifetime miles</span>
+            <span className="muted">{millionMilerReached ? "Million Miler" : "Million Miler goal"}</span>
+          </span>
+          <span className="figure-row">
+            <strong className="num">{lifetimeMiles.toLocaleString()}</strong>
+            <span className="muted">{millionMilerReached ? "Reached" : `${millionMilerRemaining.toLocaleString()} to go`}</span>
+          </span>
+          <span className="bar">
+            <span style={{ width: `${millionMilerPct}%` }} />
+          </span>
+        </button>
+
+        {costChartData.length > 0 && (
+          <div className="card">
+            <div className="card-head">
+              <span>Trip costs</span>
+              <span className="muted">By year</span>
+            </div>
+            {costChartData
+              .slice()
+              .reverse()
+              .map((row) => {
+                const total = row.work + row.personal + row.unspecified;
+                const parts = [
+                  ["Work", row.work, "cost-work"],
+                  ["Personal", row.personal, "cost-personal"],
+                  ["Not marked", row.unspecified, "cost-none"],
+                ].filter(([, v]) => v > 0);
+                return (
+                  <div className="cost-year" key={row.name}>
+                    <div className="figure-row">
+                      <span>{row.name}</span>
+                      <strong className="num num-sm">${Math.round(total).toLocaleString()}</strong>
+                    </div>
+                    <div className="split-bar">
+                      {parts.map(([name, v, cls]) => (
+                        <div key={name} className={cls} style={{ flexGrow: v }} />
+                      ))}
+                    </div>
+                    <div className="legend">
+                      {parts.map(([name, v, cls]) => (
+                        <span key={name}>
+                          <i className={cls} />
+                          {name} ${Math.round(v).toLocaleString()}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            <p className="hint">Points you spent are counted at about 1.4 cents each. Only trips with a cost are included.</p>
+          </div>
+        )}
+      </div>
+    </>
+  );
+
+  const tripScreen = openTripView && (
+    <>
+      <div className={openTripView.legs.length ? "trip-hero" : "trip-hero trip-hero-plain"}>
+        {openTripView.legs.length > 0 && (
+          <RouteMap legs={openTripView.legs} height={300} pad={tripPad} label={`Map of ${openTripView.trip.name}`} />
+        )}
+        <header className="hero-head">
+          <button className="round-btn" onClick={closeTrip} aria-label="Back">
+            <ArrowLeft size={20} strokeWidth={1.8} />
+          </button>
+          {menuButton}
+        </header>
+      </div>
+      <div className="stack">
+        <div className="trip-title">
+          <h1>{openTripView.trip.name}</h1>
+          <span className="muted">
+            {openTripView.startDate
+              ? `${fmtDateRange(openTripView.startDate, openTripView.endDate)}, ${yearOf(openTripView.endDate)}`
+              : "No dates yet"}
+          </span>
+        </div>
+        <BoardingPass
+          solid
+          from={openTripView.from}
+          to={openTripView.to}
+          facts={[
+            { label: openTripView.upcoming ? "Est. points" : "Points", value: openTripView.pts },
+            { label: openTripView.upcoming ? "Est. status" : "Status", value: openTripView.sp },
+            { label: "Flights", value: String(openTripView.legs.length) },
+          ]}
+        />
+        {tripTags(openTripView.trip)}
+        <div className="btn-row">
+          <button className="btn btn-ghost" onClick={() => setActiveModal(`trip-edit-${openTripView.trip.id}`)}>
+            <Pencil size={16} /> Edit trip
+          </button>
+          <button className="btn btn-ghost" onClick={() => setActiveModal(`credit-new-${openTripView.trip.id}`)}>
+            <CreditCard size={16} /> Add credit
+          </button>
+        </div>
+        {openTripView.upcoming && <p className="hint">Upcoming flights count toward your totals once you confirm you flew.</p>}
+        {openTripView.items.filter((t) => t.planned).map((t) => renderPlannedRow(t))}
+        {openTripView.items.some((t) => !t.planned) && (
+          <div className="log-list">{openTripView.items.filter((t) => !t.planned).map((t) => renderActivityRow(t))}</div>
+        )}
+        {openTripView.items.length === 0 && (
+          <p className="empty">Nothing in this trip yet. Add a flight and choose this trip, or group flights from By date.</p>
+        )}
+      </div>
+    </>
+  );
+
+  const tripsScreen = (
+    <div className="stack stack-top">
+      <div className="screen-head">
+        <h1>Trips</h1>
+        <div className="head-actions">
+          {transactions.length > 0 && (
+            <button
+              className="btn btn-ghost btn-sm"
+              onClick={() => {
+                if (selectMode) exitSelectMode();
+                else {
+                  setActivityView("date");
+                  setSelectMode(true);
+                }
+              }}
+            >
+              {selectMode ? "Cancel" : "Select"}
+            </button>
+          )}
+          {menuButton}
+        </div>
+      </div>
+
+      <div className="segmented">
+        <button
+          aria-pressed={activityView === "trip"}
+          onClick={() => {
+            exitSelectMode();
+            setActivityView("trip");
+          }}
+        >
+          By trip
+        </button>
+        <button aria-pressed={activityView === "date"} onClick={() => setActivityView("date")}>
+          By date
         </button>
       </div>
 
-      {loaded && benefitsExpiringSoon && !dismissedReminders.has("expiring") && (
-        <div className="reminder-banner reminder-urgent">
-          <span>
-            Your {yearNow - 1} {prevTierInfo.current.name} benefits expire Dec 31 &mdash; {daysUntilYearEnd}{" "}
-            {daysUntilYearEnd === 1 ? "day" : "days"} left. You're currently tracking{" "}
-            {tierInfoThisYear.current ? tierInfoThisYear.current.name : "no tier yet"} for {yearNow + 1}.
-          </span>
-          <button
-            className="icon-btn tiny"
-            onClick={() => setDismissedReminders((prev) => new Set(prev).add("expiring"))}
-            aria-label="Dismiss"
-          >
-            <X size={14} />
+      <div className="search-row">
+        <Search size={18} className="search-icon" />
+        <input
+          type="text"
+          className="search-input"
+          aria-label="Search trips, flights or notes"
+          placeholder="Search trips, flights or notes"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+        />
+        {searchQuery && (
+          <button className="icon-btn" onClick={() => setSearchQuery("")} aria-label="Clear search">
+            <X size={18} />
           </button>
+        )}
+      </div>
+
+      {selectMode && (
+        <div className="selection-bar">
+          {groupingSuggestion === "selection" ? (
+            <TripGroupEditor
+              trips={trips}
+              itemCount={selectedIds.size}
+              onAssignExisting={(tripId) => {
+                assignTxToTrip(Array.from(selectedIds), tripId);
+                setGroupingSuggestion(null);
+                exitSelectMode();
+              }}
+              onCreateNew={(name) => {
+                createTripAndAssign(name, Array.from(selectedIds));
+                setGroupingSuggestion(null);
+                exitSelectMode();
+              }}
+              onCancel={() => setGroupingSuggestion(null)}
+            />
+          ) : (
+            <>
+              <span>{selectedIds.size ? `${selectedIds.size.toLocaleString()} selected` : "Tap the flights to group"}</span>
+              <button
+                className="btn btn-primary btn-sm"
+                disabled={selectedIds.size === 0}
+                onClick={() => setGroupingSuggestion("selection")}
+              >
+                Group into trip
+              </button>
+            </>
+          )}
         </div>
       )}
 
-      {loaded && closeToNextTier && !dismissedReminders.has("close-tier") && (
+      {!query && !selectMode && reviewTransactions.length > 0 && (
+        <>
+          <div className="section-head">
+            <h2>Needs review</h2>
+            <span className="muted">Status not counted yet</span>
+          </div>
+          {reviewTransactions
+            .slice()
+            .sort((a, b) => (a.date < b.date ? -1 : 1))
+            .map((t) => renderReviewRow(t))}
+        </>
+      )}
+
+      {invalidCount > 0 && (
         <div className="reminder-banner">
           <span>
-            Just {remainingToNextTierThisYear.toLocaleString()} status points from{" "}
-            <strong>{tierInfoThisYear.next.name}</strong> this year!
+            {invalidCount.toLocaleString()} {invalidCount === 1 ? "entry has" : "entries have"} an unreadable date and won't
+            show up in the charts.
           </span>
           <button
-            className="icon-btn tiny"
-            onClick={() => setDismissedReminders((prev) => new Set(prev).add("close-tier"))}
-            aria-label="Dismiss"
+            className="btn btn-ghost btn-sm"
+            onClick={() => persistTx(transactions.filter((t) => isValidISODate(t.date)))}
           >
-            <X size={14} />
+            Remove {invalidCount === 1 ? "it" : "them"}
           </button>
         </div>
       )}
 
+      {activityView === "trip" ? (
+        <>
+          {upcomingTrips.filter(matchesQuery).length + (query ? 0 : ungroupedPlanned.length) > 0 && (
+            <div className="section-head">
+              <h2>Upcoming</h2>
+              <span className="muted">
+                {fmtSigned(upcomingTotals.pts)} points, {fmtSigned(upcomingTotals.sp)} status
+              </span>
+            </div>
+          )}
+          {upcomingTrips
+            .filter(matchesQuery)
+            .map((v) =>
+              passFor(v, {
+                solid: v === nextTrip,
+                tag: (v.endDate || "") < today ? "Confirm you flew" : null,
+              })
+            )}
+          {!query && ungroupedPlanned.map((t) => renderPlannedRow(t))}
+          {pastByYear.map((g) => (
+            <React.Fragment key={g.year}>
+              <div className="section-head">
+                <h2>{g.year}</h2>
+                <span className="muted">
+                  {g.trips.length} {g.trips.length === 1 ? "trip" : "trips"}
+                </span>
+              </div>
+              {g.trips.map((v) => passFor(v, { solid: !nextTrip && v === featuredTrip }))}
+            </React.Fragment>
+          ))}
+          {!query && tripSuggestions.length > 0 && (
+            <>
+              <div className="section-head">
+                <h2>Suggested trips</h2>
+              </div>
+              {tripSuggestions.map((chain) => (
+                <div className="card" key={chainSignature(chain)}>
+                  {groupingSuggestion === chainSignature(chain) ? (
+                    <TripGroupEditor
+                      trips={trips}
+                      itemCount={chain.items.length}
+                      onAssignExisting={(tripId) => {
+                        assignTxToTrip(
+                          chain.items.map((i) => i.id),
+                          tripId
+                        );
+                        setGroupingSuggestion(null);
+                      }}
+                      onCreateNew={(name) => {
+                        createTripAndAssign(
+                          name,
+                          chain.items.map((i) => i.id)
+                        );
+                        setGroupingSuggestion(null);
+                      }}
+                      onCancel={() => setGroupingSuggestion(null)}
+                    />
+                  ) : (
+                    <>
+                      <span>
+                        <strong>{suggestedTripName(chain)}</strong>,{" "}
+                        {chain.items.length.toLocaleString()} flights
+                      </span>
+                      <div className="btn-row">
+                        <button
+                          className="btn btn-primary btn-sm"
+                          onClick={() => setGroupingSuggestion(chainSignature(chain))}
+                        >
+                          Group
+                        </button>
+                        <button className="btn btn-ghost btn-sm" onClick={() => dismissSuggestion(chain)}>
+                          Dismiss
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              ))}
+            </>
+          )}
+          {ungroupedYearGroups.length > 0 && (
+            <>
+              <div className="section-head">
+                <h2>Not in a trip</h2>
+              </div>
+              <div className="activity-groups">{renderYearGroups(ungroupedYearGroups, !!query)}</div>
+            </>
+          )}
+          {transactions.length === 0 && trips.length === 0 && (
+            <p className="empty">No activity yet. Tap the plus button to log a flight, card bonus or points you used.</p>
+          )}
+          {query && tripViews.filter(matchesQuery).length === 0 && ungroupedYearGroups.length === 0 && (
+            <p className="empty">Nothing matches "{searchQuery.trim()}".</p>
+          )}
+        </>
+      ) : (
+        <>
+          {!query && !selectMode && plannedTransactions.length > 0 && (
+            <div className="year-group">
+              <button
+                className="group-heading year-heading"
+                onClick={() => toggleYear("upcoming")}
+                aria-expanded={!collapsedYears.has("upcoming")}
+              >
+                <span className="group-heading-left">
+                  <ChevronDown size={18} className={`chevron ${collapsedYears.has("upcoming") ? "collapsed" : ""}`} />
+                  Upcoming
+                </span>
+                <span className="group-subtotal">
+                  {fmtSigned(upcomingTotals.pts)} pts, {fmtSigned(upcomingTotals.sp)} status
+                </span>
+              </button>
+              {!collapsedYears.has("upcoming") &&
+                plannedTransactions
+                  .slice()
+                  .sort((a, b) => (a.date < b.date ? -1 : 1))
+                  .map((t) => renderPlannedRow(t))}
+            </div>
+          )}
+          {groupedActivity.invalidItems.length > 0 && (
+            <div className="year-group">
+              <button
+                className="group-heading year-heading"
+                onClick={() => toggleYear("invalid")}
+                aria-expanded={!collapsedYears.has("invalid")}
+              >
+                <span className="group-heading-left">
+                  <ChevronDown size={18} className={`chevron ${collapsedYears.has("invalid") ? "collapsed" : ""}`} />
+                  Unknown date
+                </span>
+              </button>
+              {!collapsedYears.has("invalid") && (
+                <div className="log-list">{groupedActivity.invalidItems.map((t) => renderActivityRow(t))}</div>
+              )}
+            </div>
+          )}
+          <div className="activity-groups">{renderYearGroups(groupedActivity.years, !!query)}</div>
+          {transactions.length === 0 && (
+            <p className="empty">No activity yet. Tap the plus button to log a flight, card bonus or points you used.</p>
+          )}
+          {query && groupedActivity.years.length === 0 && <p className="empty">Nothing matches "{searchQuery.trim()}".</p>}
+        </>
+      )}
+    </div>
+  );
+
+  const passTier = viewYear === yearNow ? heldTier : tierInfo.current;
+  const passThrough = viewYear === yearNow ? heldThrough : viewYear + 1;
+  const statusScreen = (
+    <div className="stack stack-top">
+      <div className="screen-head">
+        <h1>Status</h1>
+        <div className="head-actions">
+          {yearSelect}
+          {menuButton}
+        </div>
+      </div>
+
+      {viewYear === "all" ? (
+        <div className="card">
+          <span className="muted">Status points, all time</span>
+          <strong className="num num-lg">{statusForViewYear.toLocaleString()}</strong>
+          <p className="hint">Status points start over every January 1. Pick a year to see your progress through the tiers.</p>
+        </div>
+      ) : (
+        <>
+          <div className="gauge-wrap">
+            <TierGauge value={statusForViewYear} tiers={TIERS} />
+            <div className="gauge-text">
+              <span className="display-lg">{tierInfo.current ? tierInfo.current.name : "No tier yet"}</span>
+              <strong className="num">{statusForViewYear.toLocaleString()}</strong>
+              <span className="muted">status points in {viewYear}</span>
+            </div>
+          </div>
+          {flightsToNextTier && (
+            <p className="hint hint-center">
+              About {flightsToNextTier.toLocaleString()} more flight{flightsToNextTier === 1 ? "" : "s"} to{" "}
+              {tierInfo.next.name} at your average of {avgStatusPerFlightThisYear.toLocaleString()} each.
+            </p>
+          )}
+          <button className="card" onClick={() => setActiveModal("tierBenefits")}>
+            <span className="card-head">
+              <span>Your tiers</span>
+              <span className="link-text">
+                See benefits <ChevronRight size={16} />
+              </span>
+            </span>
+            {TIERS.map((t) => {
+              const reached = statusForViewYear >= t.threshold;
+              return (
+                <span className="tier-row" key={t.name}>
+                  <i className={reached ? "tier-dot done" : "tier-dot"} />
+                  <span>
+                    {t.name} <small>{t.threshold.toLocaleString()}</small>
+                  </span>
+                  {reached ? (
+                    <em>Reached</em>
+                  ) : (
+                    <strong className="num num-sm">{(t.threshold - statusForViewYear).toLocaleString()} to go</strong>
+                  )}
+                </span>
+              );
+            })}
+          </button>
+          {passTier && (
+            <div className="pass pass-solid">
+              <span className="pass-top pass-top-split">
+                <span>
+                  <span className="pass-fact-label">oneworld alliance</span>
+                  <span className="display-md">{ONEWORLD_TIER[passTier.name]}</span>
+                </span>
+                <span className="pass-side">
+                  comes with
+                  <br />
+                  {passTier.name} status
+                </span>
+              </span>
+              <span className="pass-perf" aria-hidden="true" />
+              <span className="pass-note">
+                {passThrough < yearNow ? "Lasted" : "Lasts"} through Dec 31, {passThrough}
+              </span>
+            </div>
+          )}
+        </>
+      )}
+
+      {statusChart.length > 1 && (
+        <div className="card">
+          <div className="card-head">
+            <span>Status points</span>
+            <span className="muted">{viewYear === "all" ? "All time" : viewYear}</span>
+          </div>
+          <ResponsiveContainer width="100%" height={200}>
+            <LineChart data={statusChart} margin={{ top: 10, right: 58, left: 0, bottom: 0 }}>
+              <CartesianGrid stroke="var(--line)" vertical={false} />
+              <XAxis dataKey="date" tick={chartTick} axisLine={false} tickLine={false} minTickGap={14} />
+              <YAxis tick={chartTick} axisLine={false} tickLine={false} width={40} tickFormatter={fmtAxisK} />
+              <Tooltip {...chartTooltip} formatter={(v) => [v.toLocaleString(), "Status points"]} />
+              {viewYear !== "all" &&
+                TIERS.map((t) => (
+                  <ReferenceLine
+                    key={t.name}
+                    y={t.threshold}
+                    ifOverflow={t.threshold <= (tierInfo.next?.threshold || Infinity) ? "extendDomain" : "discard"}
+                    stroke="var(--routes)"
+                    strokeDasharray="2 6"
+                    label={{ value: t.name, position: "right", fill: "var(--muted)", fontSize: 12 }}
+                  />
+                ))}
+              <Line
+                type="monotone"
+                dataKey="value"
+                stroke="var(--accent)"
+                strokeWidth={3}
+                strokeLinecap="round"
+                dot={false}
+                activeDot={{ r: 6, fill: "var(--ink)", stroke: "none" }}
+                isAnimationActive={false}
+              />
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="app-root">
       {(pullDisplay > 0 || refreshing) && (
         <div className="pull-indicator" style={{ height: refreshing ? 50 : pullDisplay }}>
           <Loader2
@@ -1901,688 +2581,69 @@ function buildYearMonthGroups(source) {
         </div>
       )}
 
-      {lastDeleted && (
-        <div className="undo-toast">
-          <span>Entry deleted</span>
-          <button className="undo-btn" onClick={undoDelete}>
-            Undo
-          </button>
+      {!loaded ? (
+        <div className="loading-screen">
+          {loadError ? (
+            <>
+              <span className="display-sm">Couldn't load your points</span>
+              <p className="muted">Your data is safe. Check your connection and try again.</p>
+              <button className="btn btn-primary" onClick={loadAll}>
+                Try again
+              </button>
+            </>
+          ) : (
+            <>
+              <Loader2 size={22} className="spin" />
+              <span className="muted">Loading your points&hellip;</span>
+            </>
+          )}
         </div>
+      ) : (
+        <>
+          <main className="board-main">
+            {openTripView ? tripScreen : tab === "home" ? homeScreen : tab === "trips" ? tripsScreen : statusScreen}
+          </main>
+          <nav className="tab-bar" aria-label="Main">
+            {[
+              ["home", "Home"],
+              ["trips", "Trips"],
+              ["status", "Status"],
+            ].map(([key, name]) => (
+              <button key={key} aria-current={tab === key ? "page" : undefined} onClick={() => goTab(key)}>
+                {name}
+              </button>
+            ))}
+            <button className="add-btn" onClick={() => setAdding(true)} aria-label="Add a flight">
+              <Plus size={24} strokeWidth={2.4} />
+            </button>
+          </nav>
+        </>
       )}
 
-      <main className="board-main">
-        {!loaded ? (
-          <div className="loading-row">
-            <Loader2 size={16} className="spin" /> Loading your data&hellip;
-          </div>
-        ) : tab === "overview" ? (
-          <div className="panel">
-            <div className="points-card">
-              <span className="card-label">Atmos points</span>
-              <FlapNumber value={balance} />
-              <span className="card-unit">redeemable &middot; never expire</span>
-              <span className="card-value-estimate">
-                &asymp; ${((balance * CENTS_PER_POINT) / 100).toLocaleString(undefined, { maximumFractionDigits: 0 })}
-                {" "}est. value (~1.2&ndash;1.5&cent;/pt, varies by redemption)
-              </span>
-            </div>
-
-            <div className="lifetime-card">
-              <div className="lifetime-head">
-                <span className="card-label">Lifetime miles</span>
-                <span className={`tier-badge ${millionMilerReached ? "milestone-reached" : "milestone-pending"}`}>
-                  {millionMilerReached ? "Million Miler" : "Million Miler goal"}
-                </span>
-              </div>
-              <span className="lifetime-value">{lifetimeMiles.toLocaleString()}</span>
-              <span className="card-unit">flight miles only &middot; never resets</span>
-              <div className="goal-bar lifetime-bar">
-                <div className="goal-bar-fill lifetime-bar-fill" style={{ width: `${millionMilerPct}%` }} />
-              </div>
-              <div className="goal-foot">
-                {millionMilerReached
-                  ? "Million Miler reached \u2014 1,000,000 lifetime miles"
-                  : `${millionMilerRemaining.toLocaleString()} miles to Million Miler (1,000,000)`}
-              </div>
-            </div>
-
-            {goals.map((g) => {
-              const pct = Math.min(100, Math.round((balance / g.amount) * 100));
-              const remainingFlights = flightsToReachGoal(g.amount);
-              return (
-                <div className="goal-card" key={g.id}>
-                  <div className="goal-head">
-                    <span>
-                      Saving for: <strong>{g.label || "a trip"}</strong>
-                    </span>
-                    <button className="link-btn" onClick={() => setActiveModal(`goal-edit-${g.id}`)}>
-                      Edit
-                    </button>
-                  </div>
-                  <div className="goal-bar">
-                    <div className="goal-bar-fill points-fill" style={{ width: `${pct}%` }} />
-                  </div>
-                  <div className="goal-foot">
-                    {balance.toLocaleString()} / {g.amount.toLocaleString()} pts ({pct}%)
-                  </div>
-                  {remainingFlights && (
-                    <p className="hint" style={{ margin: 0 }}>
-                      At your average of {avgPointsPerFlight.toLocaleString()} pts/flight, that's about{" "}
-                      {remainingFlights.toLocaleString()} more flight{remainingFlights === 1 ? "" : "s"} to go.
-                    </p>
-                  )}
-                </div>
-              );
-            })}
-
-            <div className="panel-head">
-              <h2>Totals</h2>
-              <select
-                className="year-select"
-                value={viewYear}
-                onChange={(e) => setViewYear(e.target.value === "all" ? "all" : Number(e.target.value))}
-              >
-                {availableYears.map((y) => (
-                  <option key={y} value={y}>
-                    {y}
-                  </option>
-                ))}
-                <option value="all">All time</option>
-              </select>
-            </div>
-
-            <div className="totals-grid">
-              <div className="total-tile" style={{ "--tile-color": "#f3a529" }}>
-                <span className="total-label">Flight points</span>
-                <span className="total-value">{totals.flight.toLocaleString()}</span>
-              </div>
-              <div className="total-tile" style={{ "--tile-color": "#d0248c" }}>
-                <span className="total-label">Bonus points</span>
-                <span className="total-value">{totals.bonus.toLocaleString()}</span>
-              </div>
-              <div className="total-tile" style={{ "--tile-color": "#e8623a" }}>
-                <span className="total-label">Status points</span>
-                <span className="total-value">{totals.status.toLocaleString()}</span>
-              </div>
-              {openingBalance?.amount ? (
-                <div className="total-tile" style={{ "--tile-color": "#0062B2" }}>
-                  <span className="total-label">Beginning balance</span>
-                  <span className="total-value">{openingBalance.amount.toLocaleString()}</span>
-                </div>
-              ) : null}
-            </div>
-            <p className="hint totals-hint">
-              {viewYear === "all"
-                ? "Lifetime totals across every year you've logged."
-                : `Totals for ${viewYear} only. Status points reset each Jan 1, so this is what counted toward tier that year.`}
-              {viewYear !== "all" && (
-                <>
-                  {" "}
-                  <button className="link-btn" onClick={() => setActiveModal("yearReview")}>
-                    View {viewYear} in review
-                  </button>
-                </>
-              )}
-            </p>
-
-            {pointsChart.length > 1 && (
-              <div className="chart-wrap">
-                <p className="chart-caption">Balance trend &middot; {viewYear === "all" ? "all time" : viewYear}</p>
-                <ResponsiveContainer width="100%" height={120}>
-                  <LineChart data={pointsChart} margin={{ top: 4, right: 36, left: 4, bottom: 0 }}>
-                    <CartesianGrid stroke={chartGridStroke} strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="date" tick={{ fill: chartAxisColor, fontSize: 10 }} axisLine={false} tickLine={false} />
-                    <YAxis tick={{ fill: chartAxisColor, fontSize: 10 }} axisLine={false} tickLine={false} width={40} tickFormatter={fmtAxisK} />
-                    <Tooltip
-                      contentStyle={{ background: chartTooltipBg, border: chartTooltipBorder, borderRadius: 8, fontSize: 12 }}
-                      labelStyle={{ color: chartLabelColor }}
-                    />
-                    <Line type="monotone" dataKey="value" stroke="#f3a529" strokeWidth={2} dot={{ r: 3, fill: "#f3a529" }} />
-                  </LineChart>
-                </ResponsiveContainer>
-              </div>
-            )}
-
-            <div className="status-card">
-              <div className="status-head">
-                <span className="card-label">{viewYear === "all" ? "All-time" : viewYear} status</span>
-                {viewYear !== "all" && (
-                  <span className="tier-badge-group">
-                    <span
-                      className="tier-badge"
-                      style={{ color: tierTextColor(tierInfo.current) || chartAxisColor, borderColor: tierTextColor(tierInfo.current) || chartGridStroke }}
-                    >
-                      {tierInfo.current ? tierInfo.current.name : "No tier yet"}
-                    </span>
-                    {tierInfo.current && ONEWORLD_TIER[tierInfo.current.name] && (
-                      <span className="oneworld-badge">oneworld {ONEWORLD_TIER[tierInfo.current.name]}</span>
-                    )}
-                  </span>
-                )}
-              </div>
-              <div className="status-number">{statusForViewYear.toLocaleString()} status pts</div>
-              {viewYear === "all" ? (
-                <p className="hint">
-                  Status points reset every Jan 1, so this lifetime sum doesn't map to a single tier &mdash; pick a
-                  specific year above to see that year's tier progress.
-                </p>
-              ) : (
-                <>
-                  <div className="goal-bar">
-                    <div
-                      className="goal-bar-fill status-fill"
-                      style={{
-                        width: `${tierInfo.pct}%`,
-                        background: `linear-gradient(90deg, ${tierInfo.current?.color || "#8592a1"}, ${
-                          tierInfo.next?.color || tierInfo.current?.color || TIERS[0].color
-                        })`,
-                      }}
-                    />
-                  </div>
-                  <div className="goal-foot">
-                    {tierInfo.next
-                      ? `${(tierInfo.next.threshold - statusForViewYear).toLocaleString()} pts to ${tierInfo.next.name}`
-                      : "Top tier reached that year"}
-                  </div>
-                  {flightsToNextTier && (
-                    <p className="hint" style={{ margin: 0 }}>
-                      At your {yearNow} average of {avgStatusPerFlightThisYear.toLocaleString()} sp/flight, that's
-                      about {flightsToNextTier.toLocaleString()} more flight{flightsToNextTier === 1 ? "" : "s"} to {tierInfo.next.name}.
-                    </p>
-                  )}
-                  <p className="hint">
-                    {viewYear === yearNow
-                      ? `Status points reset Jan 1, ${yearNow + 1}. Status earned this year carries benefits through Dec 31, ${yearNow + 1}.`
-                      : `Benefits from ${viewYear} status carried through Dec 31, ${viewYear + 1}.`}
-                  </p>
-                </>
-              )}
-            </div>
-
-            {viewYear !== "all" && (
-              <div className="tier-donut-grid">
-                {TIERS.map((tier) => (
-                  <TierDonut key={tier.name} tier={tier} statusPoints={statusForViewYear} theme={theme} />
-                ))}
-              </div>
-            )}
-
-            {statusChart.length > 1 && (
-              <div className="chart-wrap">
-                <p className="chart-caption">Status points &middot; {viewYear === "all" ? "all time" : viewYear}</p>
-                <ResponsiveContainer width="100%" height={130}>
-                  <LineChart data={statusChart} margin={{ top: 4, right: 36, left: 4, bottom: 0 }}>
-                    <CartesianGrid stroke={chartGridStroke} strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="date" tick={{ fill: chartAxisColor, fontSize: 10 }} axisLine={false} tickLine={false} />
-                    <YAxis tick={{ fill: chartAxisColor, fontSize: 10 }} axisLine={false} tickLine={false} width={40} tickFormatter={fmtAxisK} />
-                    <Tooltip
-                      contentStyle={{ background: chartTooltipBg, border: chartTooltipBorder, borderRadius: 8, fontSize: 12 }}
-                      labelStyle={{ color: chartLabelColor }}
-                    />
-                    {viewYear !== "all" &&
-                      TIERS.map((t) => (
-                        <ReferenceLine
-                          key={t.name}
-                          y={t.threshold}
-                          stroke={t.color}
-                          strokeDasharray="4 4"
-                          label={{ value: t.name, position: "right", fill: t.color, fontSize: 10 }}
-                        />
-                      ))}
-                    <Line type="monotone" dataKey="value" stroke="#d0248c" strokeWidth={2} dot={{ r: 3, fill: "#d0248c" }} />
-                  </LineChart>
-                </ResponsiveContainer>
-              </div>
-            )}
-
-            {costChartData.length > 0 && (
-              <div className="chart-wrap">
-                <p className="chart-caption">
-                  Cost per year traveled &middot; Work vs Personal
-                </p>
-                <ResponsiveContainer width="100%" height={160}>
-                  <BarChart data={costChartData} margin={{ top: 4, right: 8, left: 4, bottom: 0 }}>
-                    <CartesianGrid stroke={chartGridStroke} strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="name" tick={{ fill: chartAxisColor, fontSize: 10 }} axisLine={false} tickLine={false} />
-                    <YAxis
-                      tick={{ fill: chartAxisColor, fontSize: 10 }}
-                      axisLine={false}
-                      tickLine={false}
-                      width={44}
-                      tickFormatter={fmtAxisDollar}
-                    />
-                    <Tooltip
-                      contentStyle={{ background: chartTooltipBg, border: chartTooltipBorder, borderRadius: 8, fontSize: 12 }}
-                      labelStyle={{ color: chartLabelColor }}
-                      formatter={(v) => `$${Math.round(v).toLocaleString()}`}
-                    />
-                    <Legend wrapperStyle={{ fontSize: 11, color: chartAxisColor }} />
-                    <Bar dataKey="work" stackId="cost" name="Work" fill="#0062b2" />
-                    <Bar dataKey="personal" stackId="cost" name="Personal" fill="#d0248c" />
-                    <Bar dataKey="unspecified" stackId="cost" name="Unspecified" fill="rgba(255,255,255,0.25)" radius={[4, 4, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-                <p className="hint" style={{ margin: 0 }}>
-                  Points cost converted at the same ~1.4&cent;/pt estimate used for your balance, added to any cash
-                  cost. Only includes trips with a cost entered.
-                </p>
-                <div className="cost-year-totals">
-                  {costChartData.map((row) => {
-                    const total = row.work + row.personal + row.unspecified;
-                    return (
-                      <div className="cost-year-row" key={row.name}>
-                        <span className="cost-year-label">{row.name}</span>
-                        <span className="cost-year-breakdown">
-                          {row.work > 0 && <span>Work ${Math.round(row.work).toLocaleString()}</span>}
-                          {row.personal > 0 && <span>Personal ${Math.round(row.personal).toLocaleString()}</span>}
-                          {row.unspecified > 0 && <span>Unspecified ${Math.round(row.unspecified).toLocaleString()}</span>}
-                        </span>
-                        <span className="cost-year-total">${Math.round(total).toLocaleString()}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
-        ) : (
-          <div className="panel">
-            <div className="panel-head">
-              <h2>Activity</h2>
-              {!selectMode ? (
-                <button className="btn btn-ghost btn-sm" onClick={() => setSelectMode(true)}>
-                  Select
-                </button>
-              ) : (
-                <button className="btn btn-ghost btn-sm" onClick={exitSelectMode}>
-                  Cancel
-                </button>
-              )}
-            </div>
-
-            <div className="tab-switch view-switch">
-              <button
-                className={`tab-btn ${activityView === "date" ? "active" : ""}`}
-                onClick={() => setActivityView("date")}
-              >
-                By date
-              </button>
-              <button
-                className={`tab-btn ${activityView === "trip" ? "active" : ""}`}
-                onClick={() => setActivityView("trip")}
-              >
-                By trip
-              </button>
-            </div>
-
-            {tripSuggestions.length > 0 && (
-              <div className="upcoming-section">
-                {tripSuggestions.map((chain) => (
-                  <div className="trip-suggestion" key={chainSignature(chain)}>
-                    {groupingSuggestion === chainSignature(chain) ? (
-                      <TripGroupEditor
-                        trips={trips}
-                        itemCount={chain.items.length}
-                        onAssignExisting={(tripId) => {
-                          assignTxToTrip(
-                            chain.items.map((i) => i.id),
-                            tripId
-                          );
-                          setGroupingSuggestion(null);
-                        }}
-                        onCreateNew={(name) => {
-                          createTripAndAssign(
-                            name,
-                            chain.items.map((i) => i.id)
-                          );
-                          setGroupingSuggestion(null);
-                        }}
-                        onCancel={() => setGroupingSuggestion(null)}
-                      />
-                    ) : (
-                      <>
-                        <p className="hint" style={{ margin: 0 }}>
-                          Looks like a trip: <strong>{suggestedTripName(chain)}</strong> (
-                          {chain.items.length.toLocaleString()} legs)
-                        </p>
-                        <div className="cta-row">
-                          <button
-                            className="btn btn-primary btn-sm"
-                            onClick={() => setGroupingSuggestion(chainSignature(chain))}
-                          >
-                            Group
-                          </button>
-                          <button className="btn btn-ghost btn-sm" onClick={() => dismissSuggestion(chain)}>
-                            Dismiss
-                          </button>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {reviewTransactions.length > 0 && (
-              <div className="upcoming-section">
-                <div className="upcoming-heading">
-                  Needs review <span className="group-subtotal">status points not yet counted toward tier</span>
-                </div>
-                {reviewTransactions
-                  .slice()
-                  .sort((a, b) => (a.date < b.date ? -1 : 1))
-                  .map((t) => renderReviewRow(t))}
-              </div>
-            )}
-
-            {plannedTransactions.length > 0 && (
-              <div className="upcoming-section">
-                <button
-                  className="group-heading year-heading"
-                  onClick={() => toggleYear("upcoming")}
-                  aria-expanded={!collapsedYears.has("upcoming")}
-                >
-                  <span className="group-heading-left">
-                    <ChevronDown size={14} className={`chevron ${collapsedYears.has("upcoming") ? "collapsed" : ""}`} />
-                    Upcoming trips
-                  </span>
-                  <span className="group-subtotal">
-                    {fmtSigned(upcomingTotals.pts)} pts &middot; {fmtSigned(upcomingTotals.sp)} sp
-                  </span>
-                </button>
-                {!collapsedYears.has("upcoming") && (
-                  <>
-                    <p className="hint" style={{ margin: "-4px 0 0" }}>
-                      Not yet counted toward your totals.
-                    </p>
-                    {plannedTripGroups.map((pg) => {
-                      const key = `ptrip-${pg.trip.id}`;
-                      const tripExpanded = !collapsedYears.has(key);
-                      return (
-                        <div className="year-group" key={pg.trip.id}>
-                          <div className="trip-header-row">
-                            <button
-                              className="group-heading year-heading trip-toggle"
-                              onClick={() => toggleYear(key)}
-                              aria-expanded={tripExpanded}
-                            >
-                              <span className="group-heading-left">
-                                <ChevronDown size={14} className={`chevron ${tripExpanded ? "" : "collapsed"}`} />
-                                {pg.trip.name}
-                              </span>
-                              <span className="group-subtotal">
-                                {fmtSigned(pg.pts)} pts est. &middot; {fmtSigned(pg.sp)} sp est.
-                              </span>
-                            </button>
-                            <button
-                              className="icon-btn tiny"
-                              onClick={() => setActiveModal(`trip-edit-${pg.trip.id}`)}
-                              aria-label="Edit trip"
-                            >
-                              <Pencil size={13} />
-                            </button>
-                            <button
-                              className="icon-btn tiny"
-                              onClick={() => setActiveModal(`credit-new-${pg.trip.id}`)}
-                              aria-label="Add flight credit"
-                            >
-                              <CreditCard size={13} />
-                            </button>
-                          </div>
-                          {tripExpanded && (
-                            <>
-                              {(pg.trip.costPoints ||
-                                pg.trip.costCash ||
-                                pg.trip.paidWork ||
-                                pg.trip.paidPersonal ||
-                                pg.trip.confirmationCode ||
-                                pg.trip.ticketNumber ||
-                                creditsForTrip(pg.trip.id).length > 0 ||
-                                creditsUsedOnTrip(pg.trip.id).length > 0) && (
-                                <div className="trip-meta-row" style={{ marginTop: -2 }}>
-                                  {(pg.trip.costPoints || pg.trip.costCash) && (
-                                    <span className="trip-tag trip-tag-cost">
-                                      Cost: {pg.trip.costPoints ? `${pg.trip.costPoints.toLocaleString()} pts` : ""}
-                                      {pg.trip.costPoints && pg.trip.costCash ? " + " : ""}
-                                      {pg.trip.costCash ? `$${pg.trip.costCash.toLocaleString()}` : ""}
-                                    </span>
-                                  )}
-                                  {pg.trip.paidWork && <span className="trip-tag trip-tag-work">Work</span>}
-                                  {pg.trip.paidPersonal && <span className="trip-tag trip-tag-personal">Personal</span>}
-                                  {pg.trip.confirmationCode && (
-                                    <span className="trip-confirmation">Conf: {pg.trip.confirmationCode}</span>
-                                  )}
-                                  {pg.trip.ticketNumber && (
-                                    <span className="trip-confirmation">Ticket: {pg.trip.ticketNumber}</span>
-                                  )}
-                                  {creditsUsedOnTrip(pg.trip.id).map((c) => renderUsedCreditChip(c))}
-                                  {creditsForTrip(pg.trip.id).map((c) => renderTripCreditChip(c))}
-                                </div>
-                              )}
-                              {pg.items.map((t) => renderPlannedRow(t))}
-                            </>
-                          )}
-                        </div>
-                      );
-                    })}
-                    {ungroupedPlanned.length > 0 && ungroupedPlanned.map((t) => renderPlannedRow(t))}
-                  </>
-                )}
-              </div>
-            )}
-
-            {selectMode && selectedIds.size > 0 && (
-              <div className="selection-bar">
-                {groupingSuggestion === "selection" ? (
-                  <TripGroupEditor
-                    trips={trips}
-                    itemCount={selectedIds.size}
-                    onAssignExisting={(tripId) => {
-                      assignTxToTrip(Array.from(selectedIds), tripId);
-                      setGroupingSuggestion(null);
-                      exitSelectMode();
-                    }}
-                    onCreateNew={(name) => {
-                      createTripAndAssign(name, Array.from(selectedIds));
-                      setGroupingSuggestion(null);
-                      exitSelectMode();
-                    }}
-                    onCancel={() => setGroupingSuggestion(null)}
-                  />
-                ) : (
-                  <>
-                    <span>{selectedIds.size.toLocaleString()} selected</span>
-                    <button className="btn btn-primary btn-sm" onClick={() => setGroupingSuggestion("selection")}>
-                      Group into trip
-                    </button>
-                  </>
-                )}
-              </div>
-            )}
-
-            <div className="search-row">
-              <Search size={14} className="search-icon" />
-              <input
-                type="text"
-                className="search-input"
-                placeholder="Search activity or notes..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
-              {searchQuery && (
-                <button className="icon-btn tiny" onClick={() => setSearchQuery("")} aria-label="Clear search">
-                  <X size={14} />
-                </button>
-              )}
-            </div>
-
-            {invalidCount > 0 && (
-              <div className="warn-banner">
-                <span>
-                  {invalidCount.toLocaleString()} {invalidCount === 1 ? "entry has" : "entries have"} an unreadable date and won't
-                  show up in the charts above.
-                </span>
-                <button
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => persistTx(transactions.filter((t) => isValidISODate(t.date)))}
-                >
-                  Remove {invalidCount === 1 ? "it" : "them"}
-                </button>
-              </div>
-            )}
-
-            {adding && (
-              <ActivityEditor
+      {(adding || editingTx) && (
+        <ActivityEditor
+          key={editingTx ? editingTx.id : "new"}
+          initial={editingTx || undefined}
+          trips={trips}
           existingTransactions={transactions}
-                trips={trips}
-                onSave={(tx) => {
-                  const resolved = resolveTripField(tx);
-                  persistTx([...transactions, { id: uid(), ...resolved }]);
-                  setAdding(false);
-                }}
-                onCancel={() => setAdding(false)}
-              />
-            )}
+          onSave={saveEntry}
+          onCancel={() => {
+            setAdding(false);
+            setEditingTxId(null);
+          }}
+        />
+      )}
 
-            {activityView === "date" ? (
-              sorted.length === 0 && !adding ? (
-                <p className="empty">
-                  No activity yet &mdash; tap the + button to log a flight, card bonus, or redemption.
-                </p>
-              ) : searchQuery.trim() && groupedActivity.years.length === 0 ? (
-                <p className="empty">No activity matches "{searchQuery.trim()}".</p>
-              ) : (
-                <div className="activity-groups">
-                  {groupedActivity.invalidItems.length > 0 && (
-                    <div className="year-group">
-                      <button
-                        className="group-heading year-heading"
-                        onClick={() => toggleYear("invalid")}
-                        aria-expanded={!collapsedYears.has("invalid")}
-                      >
-                        <span className="group-heading-left">
-                          <ChevronDown size={14} className={`chevron ${collapsedYears.has("invalid") ? "collapsed" : ""}`} />
-                          Unknown date
-                        </span>
-                      </button>
-                      {!collapsedYears.has("invalid") && (
-                        <div className="log-list">{groupedActivity.invalidItems.map((t) => renderActivityRow(t))}</div>
-                      )}
-                    </div>
-                  )}
-                  {renderYearGroups(groupedActivity.years, !!searchQuery.trim())}
-                </div>
-              )
-            ) : sorted.length === 0 && !adding ? (
-              <p className="empty">
-                No activity yet &mdash; tap the + button to log a flight, card bonus, or redemption.
-              </p>
-            ) : tripGroupsData.length === 0 && ungroupedYearGroups.length === 0 ? (
-              <p className="empty">No activity matches "{searchQuery.trim()}".</p>
-            ) : (
-              <div className="activity-groups">
-                {tripGroupsData.map((tg) => {
-                  const key = `trip-${tg.trip.id}`;
-                  const expanded = !!searchQuery.trim() || !collapsedYears.has(key);
-                  return (
-                    <div className="year-group" key={tg.trip.id}>
-                      <div className="trip-header-row">
-                        <button
-                          className="group-heading year-heading trip-toggle"
-                          onClick={() => toggleYear(key)}
-                          aria-expanded={expanded}
-                        >
-                          <span className="group-heading-left">
-                            <ChevronDown size={14} className={`chevron ${expanded ? "" : "collapsed"}`} />
-                            {tg.trip.name}
-                          </span>
-                          <span className="group-subtotal">
-                            {fmtSigned(tg.pts)} pts &middot; {fmtSigned(tg.sp)} sp
-                          </span>
-                        </button>
-                        <button
-                          className="icon-btn tiny"
-                          onClick={() => setActiveModal(`trip-edit-${tg.trip.id}`)}
-                          aria-label="Edit trip"
-                        >
-                          <Pencil size={13} />
-                        </button>
-                        <button
-                          className="icon-btn tiny"
-                          onClick={() => setActiveModal(`credit-new-${tg.trip.id}`)}
-                          aria-label="Add flight credit"
-                        >
-                          <CreditCard size={13} />
-                        </button>
-                      </div>
-                      {expanded && (
-                        <>
-                          {(tg.startDate || tg.trip.costPoints || tg.trip.costCash) && (
-                            <p className="hint" style={{ margin: "-4px 0 4px" }}>
-                              {tg.startDate && (
-                                <>
-                                  {fmtDate(tg.startDate)}
-                                  {tg.endDate && tg.endDate !== tg.startDate ? ` \u2013 ${fmtDate(tg.endDate)}` : ""}
-                                </>
-                              )}
-                              {(tg.trip.costPoints || tg.trip.costCash) && (
-                                <>
-                                  {tg.startDate ? " \u00b7 " : ""}Cost:{" "}
-                                  {tg.trip.costPoints ? `${tg.trip.costPoints.toLocaleString()} pts` : ""}
-                                  {tg.trip.costPoints && tg.trip.costCash ? " + " : ""}
-                                  {tg.trip.costCash ? `$${tg.trip.costCash.toLocaleString()}` : ""}
-                                </>
-                              )}
-                            </p>
-                          )}
-                          {(tg.trip.paidWork ||
-                            tg.trip.paidPersonal ||
-                            tg.trip.confirmationCode ||
-                            tg.trip.ticketNumber ||
-                            creditsForTrip(tg.trip.id).length > 0 ||
-                            creditsUsedOnTrip(tg.trip.id).length > 0) && (
-                            <div className="trip-meta-row">
-                              {tg.trip.paidWork && <span className="trip-tag trip-tag-work">Work</span>}
-                              {tg.trip.paidPersonal && <span className="trip-tag trip-tag-personal">Personal</span>}
-                              {tg.trip.confirmationCode && (
-                                <span className="trip-confirmation">Conf: {tg.trip.confirmationCode}</span>
-                              )}
-                              {tg.trip.ticketNumber && (
-                                <span className="trip-confirmation">Ticket: {tg.trip.ticketNumber}</span>
-                              )}
-                              {creditsUsedOnTrip(tg.trip.id).map((c) => renderUsedCreditChip(c))}
-                              {creditsForTrip(tg.trip.id).map((c) => renderTripCreditChip(c))}
-                            </div>
-                          )}
-                          <div className="log-list">{tg.items.map((t) => renderActivityRow(t))}</div>
-                        </>
-                      )}
-                    </div>
-                  );
-                })}
-                {ungroupedYearGroups.length > 0 && (
-                  <>
-                    <p className="not-in-trip-label">Not part of a trip</p>
-                    {renderYearGroups(ungroupedYearGroups, !!searchQuery.trim())}
-                  </>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-      </main>
-
-      <button
-        className="fab"
-        onClick={() => {
-          setTab("activity");
-          setEditingTxId(null);
-          setAdding(true);
-        }}
-        aria-label="Log activity"
-      >
-        <Plus size={24} />
-      </button>
+      {(lastDeleted || toast) && (
+        <div className="undo-toast" role="status">
+          <span>{lastDeleted ? "Entry deleted" : toast}</span>
+          {lastDeleted && (
+            <button className="link-btn" onClick={undoDelete}>
+              Undo
+            </button>
+          )}
+        </div>
+      )}
 
       {menuOpen && (
         <div className="menu-backdrop" onClick={() => setMenuOpen(false)}>
@@ -2785,7 +2846,7 @@ function buildYearMonthGroups(source) {
                       ? `, ${importResult.flagged.toLocaleString()} flagged for status-points review`
                       : ""}
                     {importResult.badDate
-                      ? `, ${importResult.badDate.toLocaleString()} added with an unrecognized date (check "Unknown date" in Activity)`
+                      ? `, ${importResult.badDate.toLocaleString()} added with an unrecognized date (check "Unknown date" in Trips, By date)`
                       : ""}
                     {importResult.noDate
                       ? `, ${importResult.noDate.toLocaleString()} skipped with no date at all`
@@ -2830,7 +2891,7 @@ function buildYearMonthGroups(source) {
           <div className="tier-benefits">
             {TIERS.map((tier) => (
               <div className="tier-benefit-card" key={tier.name}>
-                <div className="tier-benefit-head" style={{ color: tierTextColor(tier), borderColor: tierTextColor(tier) }}>
+                <div className="tier-benefit-head">
                   <span>
                     {tier.name} <span className="oneworld-badge">oneworld {ONEWORLD_TIER[tier.name]}</span>
                   </span>
@@ -2857,7 +2918,6 @@ function buildYearMonthGroups(source) {
                     <span>{h.year}</span>
                     <span
                       className="tier-badge"
-                      style={{ color: tierTextColor(h.tier) || "var(--muted)", borderColor: tierTextColor(h.tier) || "var(--line)" }}
                     >
                       {h.tier ? h.tier.name : "No tier"}
                     </span>
@@ -2880,7 +2940,7 @@ function buildYearMonthGroups(source) {
         <Modal title="Trip history" onClose={() => setActiveModal(null)}>
           {tripGroupsData.length === 0 ? (
             <p className="empty">
-              No trips yet &mdash; group activity into a trip from the Activity tab to see it here.
+              No trips yet &mdash; group activity into a trip from the Trips tab to see it here.
             </p>
           ) : (
             <div className="trip-history-list">
@@ -2908,13 +2968,13 @@ function buildYearMonthGroups(source) {
                       creditsForTrip(tg.trip.id).length > 0 ||
                       creditsUsedOnTrip(tg.trip.id).length > 0) && (
                       <div className="trip-meta-row">
-                        {tg.trip.paidWork && <span className="trip-tag trip-tag-work">Work</span>}
-                        {tg.trip.paidPersonal && <span className="trip-tag trip-tag-personal">Personal</span>}
+                        {tg.trip.paidWork && <span className="trip-tag">Work</span>}
+                        {tg.trip.paidPersonal && <span className="trip-tag">Personal</span>}
                         {tg.trip.confirmationCode && (
-                          <span className="trip-confirmation">Conf: {tg.trip.confirmationCode}</span>
+                          <span className="trip-tag">Conf: {tg.trip.confirmationCode}</span>
                         )}
                         {tg.trip.ticketNumber && (
-                          <span className="trip-confirmation">Ticket: {tg.trip.ticketNumber}</span>
+                          <span className="trip-tag">Ticket: {tg.trip.ticketNumber}</span>
                         )}
                         {creditsUsedOnTrip(tg.trip.id).map((c) => renderUsedCreditChip(c))}
                         {creditsForTrip(tg.trip.id).map((c) => renderTripCreditChip(c))}
@@ -3024,7 +3084,7 @@ function buildYearMonthGroups(source) {
                   className="btn btn-ghost btn-sm"
                   onClick={() => {
                     setActiveModal(null);
-                    setTab("activity");
+                    goTab("trips");
                   }}
                 >
                   Review
@@ -3039,7 +3099,7 @@ function buildYearMonthGroups(source) {
                   className="btn btn-ghost btn-sm"
                   onClick={() => {
                     setActiveModal(null);
-                    setTab("activity");
+                    goTab("trips");
                   }}
                 >
                   Review
@@ -3199,7 +3259,7 @@ function buildYearMonthGroups(source) {
               {prevYearSummary && yoyDelta(yearSummary.status, prevYearSummary.status)}
             </div>
             <div className="review-stat">
-              <span className="review-stat-value" style={{ color: yearSummary.tier?.color || "var(--muted)" }}>
+              <span className="review-stat-value">
                 {yearSummary.tier ? yearSummary.tier.name : "None"}
               </span>
               <span className="review-stat-label">tier reached</span>
@@ -3274,7 +3334,7 @@ function ProfileEditor({ user, onSave, onUploadAvatar, onCancel }) {
           onChange={(e) => handleFile(e.target.files?.[0])}
         />
       </div>
-      {error && <p className="hint" style={{ color: "var(--laser-fg)" }}>{error}</p>}
+      {error && <p className="hint" style={{ color: "var(--danger)" }}>{error}</p>}
       <label className="field">
         <span>Display name</span>
         <input value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Your name" />
@@ -3334,7 +3394,7 @@ function PasswordEditor({ onSave, onCancel }) {
             <span>Confirm password</span>
             <input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
           </label>
-          {status === "error" && <p className="hint" style={{ color: "var(--laser-fg)" }}>{error}</p>}
+          {status === "error" && <p className="hint" style={{ color: "var(--danger)" }}>{error}</p>}
           <div className="cta-row">
             <button className="btn btn-primary btn-sm" onClick={submit} disabled={status === "saving"}>
               {status === "saving" ? "Saving..." : "Update password"}
@@ -3677,6 +3737,16 @@ function LifetimeMilesEditor({ lifetimeStart, onSave, onCancel }) {
 // A single activity entry, collapsed by default. Tapping it reveals full detail plus
 // clearly separated Edit/Delete actions — avoids cramped side-by-side icons that are easy
 // to mis-tap, and deleting requires a second confirming tap.
+function rowTitle(t) {
+  const route = getRoute(t);
+  if (!route) return t.description;
+  return (
+    <>
+      {route.origin} to {route.dest} <span className="tx-ident">{getFlightIdent(t)}</span>
+    </>
+  );
+}
+
 function ActivityRow({ t, expanded, onToggleExpand, onEdit, onDelete, selectMode, selected, onToggleSelect }) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const total = pointsDelta(t);
@@ -3689,11 +3759,11 @@ function ActivityRow({ t, expanded, onToggleExpand, onEdit, onDelete, selectMode
         <input type="checkbox" checked={selected} readOnly className="row-checkbox" />
         <div className="tx-main">
           <span className="tx-date">{fmtDate(t.date)}</span>
-          <span className="tx-desc">{t.description}</span>
+          <span className="tx-desc">{rowTitle(t)}</span>
         </div>
         <span className={total >= 0 ? "tx-amt pos" : "tx-amt neg"}>
           {total >= 0 ? "+" : ""}
-          {total.toLocaleString()} pts
+          {total.toLocaleString()}
         </span>
       </button>
     );
@@ -3704,14 +3774,13 @@ function ActivityRow({ t, expanded, onToggleExpand, onEdit, onDelete, selectMode
       <button className="log-row-collapsed" onClick={onToggleExpand}>
         <div className="tx-main">
           <span className="tx-date">{fmtDate(t.date)}</span>
-          <span className="tx-desc">{t.description}</span>
+          <span className="tx-desc">{rowTitle(t)}</span>
         </div>
         <span className={total >= 0 ? "tx-amt pos" : "tx-amt neg"}>
           {total >= 0 ? "+" : ""}
-          {total.toLocaleString()} pts
+          {total.toLocaleString()}
         </span>
-        <span className="tx-status">{sp ? `+${sp.toLocaleString()} sp` : ""}</span>
-        <ChevronDown size={14} className="row-chevron" />
+        <span className="tx-status">{sp ? `+${sp.toLocaleString()} status` : ""}</span>
       </button>
     );
   }
@@ -3808,6 +3877,7 @@ function ActivityEditor({ onSave, onCancel, initial, trips = [], existingTransac
   const [tripChoice, setTripChoice] = useState(initial?.tripId || "none");
   const [newTripName, setNewTripName] = useState("");
   const [dupWarning, setDupWarning] = useState(false);
+  const [needsInfo, setNeedsInfo] = useState(false);
 
   const fp = Number(flightPoints) || 0;
   const bp = Number(bonusPoints) || 0;
@@ -3815,9 +3885,10 @@ function ActivityEditor({ onSave, onCancel, initial, trips = [], existingTransac
   const rp = Number(redeemPoints) || 0;
   const totalPreview = sign === "earn" ? fp + bp : -rp;
 
+  const auto = autoDescription({ origin, destination, flightNumber, fareClass });
   const buildTx = () => ({
     date,
-    description,
+    description: description.trim() || auto,
     origin,
     destination,
     flightNumber,
@@ -3834,8 +3905,11 @@ function ActivityEditor({ onSave, onCancel, initial, trips = [], existingTransac
   });
 
   const submit = () => {
-    if (!description) return;
     const tx = buildTx();
+    if (!tx.description) {
+      setNeedsInfo(true);
+      return;
+    }
     if (!dupWarning) {
       const key = txDedupeKey(tx);
       const isDup = existingTransactions.some((t) => t.id !== initial?.id && txDedupeKey(t) === key);
@@ -3847,1122 +3921,184 @@ function ActivityEditor({ onSave, onCancel, initial, trips = [], existingTransac
     onSave(tx);
   };
 
+  const numberField = (label, value, onChange) => (
+    <label className="points-field">
+      <span>{label}</span>
+      <input
+        type="number"
+        inputMode="numeric"
+        min="0"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="0"
+      />
+    </label>
+  );
+
   return (
-    <div className="add-card">
-      <div className="field-row">
-        <label className="field-inline">
-          <input type="radio" checked={sign === "earn"} onChange={() => setSign("earn")} /> Earned
-        </label>
-        <label className="field-inline">
-          <input type="radio" checked={sign === "redeem"} onChange={() => setSign("redeem")} /> Redeemed
-        </label>
-      </div>
-      <label className="field-inline">
-        <input type="checkbox" checked={planned} onChange={(e) => setPlanned(e.target.checked)} />
-        This is an upcoming trip (not yet flown)
-      </label>
-      <label className="field">
-        <span>Description</span>
-        <input
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder="Alaska Airlines HNL-ITO AS1092"
-        />
-      </label>
+    <div className="sheet" role="dialog" aria-modal="true" aria-label={initial ? "Edit entry" : "Add a flight"}>
+      <div className="sheet-body">
+        <div className="screen-head">
+          <h1>{initial ? "Edit entry" : "Add a flight"}</h1>
+          <button className="round-btn" onClick={onCancel} aria-label="Close">
+            <X size={20} strokeWidth={1.8} />
+          </button>
+        </div>
 
-      <div className="field-row">
-        <label className="field">
-          <span>Origin (optional)</span>
-          <input
-            value={origin}
-            onChange={(e) => setOrigin(e.target.value.toUpperCase())}
-            placeholder="HNL"
-            list="airport-datalist"
-            maxLength={3}
-          />
-        </label>
-        <label className="field">
-          <span>Destination (optional)</span>
-          <input
-            value={destination}
-            onChange={(e) => setDestination(e.target.value.toUpperCase())}
-            placeholder="ITO"
-            list="airport-datalist"
-            maxLength={3}
-          />
-        </label>
-      </div>
-      <datalist id="airport-datalist">
-        {AIRPORTS.map(([code, city]) => (
-          <option key={code} value={code}>
-            {city}
-          </option>
-        ))}
-      </datalist>
-      <div className="field-row">
-        <label className="field">
-          <span>Flight number (optional)</span>
-          <input
-            value={flightNumber}
-            onChange={(e) => setFlightNumber(e.target.value.toUpperCase().replace(/\s+/g, ""))}
-            placeholder="AS1092"
-          />
-        </label>
-        <label className="field">
-          <span>Fare class (optional)</span>
-          <input
-            value={fareClass}
-            onChange={(e) => setFareClass(e.target.value.toUpperCase().replace(/\s+/g, "").slice(0, 2))}
-            placeholder="J"
-          />
-        </label>
-      </div>
+        <div className="segmented">
+          <button aria-pressed={sign === "earn"} onClick={() => setSign("earn")}>
+            Earned points
+          </button>
+          <button aria-pressed={sign === "redeem"} onClick={() => setSign("redeem")}>
+            Used points
+          </button>
+        </div>
 
-      <label className="field">
-        <span>Notes (optional)</span>
-        <input
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-          placeholder="e.g. family trip, upgraded to first"
-        />
-      </label>
-
-      <label className="field">
-        <span>Trip (optional)</span>
-        <select value={tripChoice} onChange={(e) => setTripChoice(e.target.value)}>
-          <option value="none">No trip</option>
-          {trips.map((trip) => (
-            <option key={trip.id} value={trip.id}>
-              {trip.name}
-            </option>
-          ))}
-          <option value="new">+ New trip&hellip;</option>
-        </select>
-      </label>
-      {tripChoice === "new" && (
-        <label className="field">
-          <span>New trip name</span>
-          <input value={newTripName} onChange={(e) => setNewTripName(e.target.value)} placeholder="Hilo family visit" />
-        </label>
-      )}
-
-      {sign === "earn" ? (
-        <>
-          <div className="field-row">
-            <label className="field">
-              <span>Flight pts</span>
+        <div className="pass pass-solid pass-form">
+          <div className="pass-top">
+            <div className="pass-route">
+              <label className="code-field">
+                <span>From</span>
+                <input
+                  value={origin}
+                  onChange={(e) => setOrigin(e.target.value.toUpperCase().trim())}
+                  placeholder="HNL"
+                  list="airport-datalist"
+                  maxLength={3}
+                  autoCapitalize="characters"
+                  autoCorrect="off"
+                />
+              </label>
+              <FlightArc />
+              <label className="code-field code-field-end">
+                <span>To</span>
+                <input
+                  value={destination}
+                  onChange={(e) => setDestination(e.target.value.toUpperCase().trim())}
+                  placeholder="ITO"
+                  list="airport-datalist"
+                  maxLength={3}
+                  autoCapitalize="characters"
+                  autoCorrect="off"
+                />
+              </label>
+            </div>
+          </div>
+          <div className="pass-perf" aria-hidden="true" />
+          <div className="pass-fields">
+            <label>
+              <span>Date</span>
+              <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+            </label>
+            <label>
+              <span>Flight</span>
               <input
-                type="number"
-                min="0"
-                value={flightPoints}
-                onChange={(e) => setFlightPoints(e.target.value)}
-                placeholder="500"
+                value={flightNumber}
+                onChange={(e) => setFlightNumber(e.target.value.toUpperCase().replace(/\s+/g, ""))}
+                placeholder="AS1092"
+                autoCapitalize="characters"
+                autoCorrect="off"
               />
             </label>
-            <label className="field">
-              <span>Bonus pts</span>
+            <label>
+              <span>Fare</span>
               <input
-                type="number"
-                min="0"
-                value={bonusPoints}
-                onChange={(e) => setBonusPoints(e.target.value)}
-                placeholder="750"
+                value={fareClass}
+                onChange={(e) => setFareClass(e.target.value.toUpperCase().replace(/\s+/g, "").slice(0, 2))}
+                placeholder="J"
+                autoCapitalize="characters"
               />
             </label>
           </div>
-          <label className="field">
-            <span>Status pts</span>
-            <input
-              type="number"
-              min="0"
-              value={statusPoints}
-              onChange={(e) => setStatusPoints(e.target.value)}
-              placeholder="1000"
-            />
-          </label>
-        </>
-      ) : (
-        <>
-          <label className="field">
-            <span>Points redeemed</span>
-            <input
-              type="number"
-              min="0"
-              value={redeemPoints}
-              onChange={(e) => setRedeemPoints(e.target.value)}
-              placeholder="20000"
-            />
-          </label>
-          <label className="field">
-            <span>Status pts earned (award bookings earn status points only)</span>
-            <input
-              type="number"
-              min="0"
-              value={statusPoints}
-              onChange={(e) => setStatusPoints(e.target.value)}
-              placeholder="0"
-            />
-          </label>
-        </>
-      )}
+          <datalist id="airport-datalist">
+            {AIRPORTS.map(([code, city]) => (
+              <option key={code} value={code}>
+                {city}
+              </option>
+            ))}
+          </datalist>
+        </div>
 
-      <label className="field">
-        <span>Date</span>
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-      </label>
+        {sign === "earn" ? (
+          <div className="points-fields">
+            {numberField("Flight points", flightPoints, setFlightPoints)}
+            {numberField("Bonus points", bonusPoints, setBonusPoints)}
+            {numberField("Status points", statusPoints, setStatusPoints)}
+          </div>
+        ) : (
+          <>
+            <div className="points-fields points-fields-two">
+              {numberField("Points used", redeemPoints, setRedeemPoints)}
+              {numberField("Status points", statusPoints, setStatusPoints)}
+            </div>
+            <p className="hint">Flights booked with points earn status points only.</p>
+          </>
+        )}
 
-      <div className="preview-row">
-        Total: <strong className={totalPreview >= 0 ? "pos" : "neg"}>{totalPreview >= 0 ? "+" : ""}{totalPreview.toLocaleString()} pts</strong>
-        {sp > 0 && <span className="preview-sp"> &middot; +{sp.toLocaleString()} status pts</span>}
-        {planned && <span className="preview-sp"> &middot; {sign === "redeem" ? "status points count once confirmed" : "not counted until confirmed"}</span>}
+        <div className="form-list">
+          <label>
+            <span>Trip</span>
+            <select value={tripChoice} onChange={(e) => setTripChoice(e.target.value)}>
+              <option value="none">No trip</option>
+              {trips.map((trip) => (
+                <option key={trip.id} value={trip.id}>
+                  {trip.name}
+                </option>
+              ))}
+              <option value="new">New trip&hellip;</option>
+            </select>
+          </label>
+          {tripChoice === "new" && (
+            <label>
+              <span>Trip name</span>
+              <input value={newTripName} onChange={(e) => setNewTripName(e.target.value)} placeholder="Hilo family visit" />
+            </label>
+          )}
+          <label>
+            <span>Not flown yet</span>
+            <input type="checkbox" checked={planned} onChange={(e) => setPlanned(e.target.checked)} />
+          </label>
+          <label>
+            <span>Description</span>
+            <input
+              value={description}
+              onChange={(e) => {
+                setDescription(e.target.value);
+                setNeedsInfo(false);
+              }}
+              placeholder={auto || "Card bonus, for example"}
+            />
+          </label>
+          <label>
+            <span>Notes</span>
+            <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional" />
+          </label>
+        </div>
+
+        {planned && (
+          <p className="hint">
+            {sign === "redeem"
+              ? "Points come off your balance now. Status points count once you confirm you flew."
+              : "This won't count toward your totals until you confirm you flew."}
+          </p>
+        )}
+        {needsInfo && !buildTx().description && (
+          <p className="form-error" role="alert">
+            Add where you flew from and to, or a description if this wasn't a flight.
+          </p>
+        )}
+        {dupWarning && (
+          <p className="form-error" role="alert">
+            This looks like an entry you've already logged, with the same date, description and points. Save again to add
+            it anyway.
+          </p>
+        )}
       </div>
-
-      {dupWarning && (
-        <p className="hint dup-warning">
-          This looks like an entry you've already logged (same date, description, and points). Tap Save again to
-          add it anyway.
-        </p>
-      )}
-
-      <div className="cta-row">
-        <button className="btn btn-primary btn-sm" onClick={submit}>
-          {dupWarning ? "Save anyway" : initial ? "Save changes" : "Save"}
-        </button>
-        <button className="btn btn-ghost btn-sm" onClick={onCancel}>
-          Cancel
+      <div className="sheet-foot">
+        <button className="save-btn" onClick={submit}>
+          {dupWarning ? "Save anyway" : initial ? "Save changes" : `Save${totalPreview ? `, ${fmtSigned(totalPreview)} points` : ""}`}
         </button>
       </div>
     </div>
   );
 }
-
-const CSS = `
-@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap');
-
-.app-root {
-  --bg-deep: #001233;
-  --bg-surface: #0d2c54;
-  --bg-surface-2: #16406f;
-  --line: rgba(255, 255, 255, 0.16);
-  --ice: #f3f8fc;
-  --muted: #a9c1d6;
-  --coral: #f3a529;
-  --laser: #e8623a;
-  --fuchsia: #d0248c;
-  --purple: #4a1f7f;
-  --teal: #00b8c4;
-  --coral-fg: #ffce6b;
-  --laser-fg: #ff8f66;
-  --fuchsia-fg: #f15fb0;
-  --teal-fg: #5fe0ea;
-  background: linear-gradient(rgba(0, 12, 36, 0.6), rgba(0, 12, 36, 0.6)),
-    linear-gradient(135deg, var(--bg-deep) 0%, var(--purple) 55%, var(--fuchsia) 100%);
-  color: var(--ice);
-  font-family: 'Inter', system-ui, sans-serif;
-  border-radius: 16px;
-  min-height: 100%;
-  max-width: 560px;
-  margin: 0 auto;
-}
-.app-root.theme-light {
-  --bg-deep: #eef1f6;
-  --bg-surface: #ffffff;
-  --bg-surface-2: #e7ecf2;
-  --line: rgba(20, 30, 50, 0.14);
-  --ice: #16233d;
-  --muted: #5a6b7d;
-  --coral: #a06400;
-  --laser: #b8431f;
-  --fuchsia: #9c1d70;
-  --purple: #431a72;
-  --teal: #007a82;
-  --coral-fg: #7a4a00;
-  --laser-fg: #96341a;
-  --fuchsia-fg: #7a0d4a;
-  --teal-fg: #00636a;
-  background: linear-gradient(rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.55)),
-    linear-gradient(135deg, #eef1f6 0%, #ecdff2 55%, #fbe6ef 100%);
-}
-.app-root * { box-sizing: border-box; }
-.app-root button, .app-root input { font-family: inherit; color: inherit; }
-.app-root button:focus-visible, .app-root input:focus-visible {
-  outline: 2px solid var(--coral);
-  outline-offset: 2px;
-}
-
-.board-header { padding: calc(24px + env(safe-area-inset-top)) 20px 4px 20px; text-align: center; }
-.board-brand {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-}
-.board-brand svg { color: var(--ice); }
-.brand-logo { height: 120px; width: auto; display: block; border-radius: 6px; }
-.brand-title {
-  font-family: 'Space Grotesk', sans-serif;
-  font-weight: 700;
-  font-size: 20px;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
-}
-.board-sub { font-size: 11.5px; color: var(--muted); margin: 4px 0 0 0; font-style: italic; }
-
-.board-header { position: relative; }
-.hamburger-btn {
-  position: absolute;
-  top: calc(18px + env(safe-area-inset-top));
-  left: 16px;
-  background: none;
-  border: none;
-  color: var(--ice);
-  cursor: pointer;
-  padding: 6px;
-  border-radius: 8px;
-  display: flex;
-}
-.hamburger-btn:hover { background: rgba(255,255,255,0.08); }
-
-.tab-switch {
-  display: flex;
-  gap: 4px;
-  margin: 14px 20px 0;
-  background: rgba(255,255,255,0.06);
-  border-radius: 10px;
-  padding: 3px;
-}
-.view-switch { margin: 0 0 4px; }
-.trip-suggestion {
-  background: var(--bg-surface);
-  border: 1px dashed var(--coral);
-  border-radius: 10px;
-  padding: 12px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.trip-pick-list { display: flex; flex-direction: column; gap: 6px; }
-.selection-bar {
-  background: var(--bg-surface);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 10px 12px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  font-size: 12.5px;
-  color: var(--ice);
-}
-.row-checkbox { accent-color: var(--coral); width: 16px; height: 16px; flex-shrink: 0; }
-.row-selected { background: rgba(0, 177, 64, 0.08); }
-.not-in-trip-label { font-size: 11px; color: var(--muted); font-weight: 600; margin: 4px 2px 0; }
-.trip-header-row { display: flex; align-items: center; gap: 4px; }
-.trip-meta-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: -2px 0 4px; }
-.trip-tag {
-  font-size: 10px;
-  font-weight: 600;
-  color: var(--muted);
-  background: rgba(255,255,255,0.08);
-  border-radius: 20px;
-  padding: 2px 8px;
-}
-.trip-tag-work { color: #7fc0f2; background: rgba(0, 98, 178, 0.22); }
-.trip-tag-personal { color: #f2a0d0; background: rgba(208, 36, 140, 0.22); }
-.trip-tag-cost { color: #ffab8a; background: rgba(232, 98, 58, 0.22); }
-.app-root.theme-light .trip-tag-work { color: #04447c; background: rgba(0, 98, 178, 0.14); }
-.app-root.theme-light .trip-tag-personal { color: #7a0d4a; background: rgba(208, 36, 140, 0.14); }
-.app-root.theme-light .trip-tag-cost { color: #96341a; background: rgba(232, 98, 58, 0.16); }
-.trip-confirmation {
-  font-size: 10.5px;
-  font-family: 'IBM Plex Mono', monospace;
-  color: var(--muted);
-}
-.trip-toggle { flex: 1; min-width: 0; }
-
-.trip-history-list { display: flex; flex-direction: column; gap: 8px; }
-.trip-history-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  background: var(--bg-surface);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 10px 12px;
-}
-.trip-history-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.trip-history-name { font-size: 13.5px; font-weight: 700; color: var(--ice); }
-.trip-history-dates { font-size: 11px; color: var(--muted); }
-.trip-history-total {
-  font-family: 'IBM Plex Mono', monospace;
-  font-size: 11px;
-  color: var(--muted);
-  text-align: right;
-  flex-shrink: 0;
-  line-height: 1.5;
-}
-
-.data-health-list { display: flex; flex-direction: column; gap: 6px; }
-.health-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  background: var(--bg-surface);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 10px 12px;
-  font-size: 13px;
-  color: var(--ice);
-}
-.health-warn { border-color: var(--laser); background: rgba(227, 38, 54, 0.1); }
-.health-value { font-family: 'IBM Plex Mono', monospace; font-weight: 600; margin-right: auto; margin-left: 10px; }
-
-.tier-history { display: flex; flex-direction: column; gap: 6px; }
-.tier-history-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  background: var(--bg-surface);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 8px 12px;
-  font-size: 13px;
-  color: var(--ice);
-}
-.tier-history-status { margin-left: auto; font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--muted); }
-
-.tab-btn {
-  flex: 1;
-  background: none;
-  border: none;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
-  padding: 8px 0;
-  border-radius: 8px;
-  cursor: pointer;
-}
-.tab-btn.active { background: var(--bg-surface); color: var(--ice); }
-
-.reminder-banner {
-  margin: 10px 16px 0;
-  background: rgba(210, 56, 110, 0.14);
-  border: 1px solid var(--fuchsia);
-  border-radius: 10px;
-  padding: 9px 12px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  font-size: 12.5px;
-  color: var(--ice);
-}
-.reminder-banner strong { color: var(--fuchsia-fg); }
-.reminder-urgent { background: rgba(227, 38, 54, 0.14); border-color: var(--laser); }
-
-.pull-indicator {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
-  transition: height 0.15s ease;
-}
-
-.undo-toast {
-  position: fixed;
-  left: 50%;
-  bottom: calc(24px + env(safe-area-inset-bottom));
-  transform: translateX(-50%);
-  background: var(--bg-deep);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 10px 14px;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  font-size: 13px;
-  color: var(--ice);
-  box-shadow: 0 8px 24px rgba(0,0,0,0.4);
-  z-index: 35;
-}
-.undo-btn { background: none; border: none; color: var(--coral-fg); font-weight: 700; font-size: 13px; cursor: pointer; }
-.dup-warning { color: var(--laser-fg); }
-
-.fab {
-  position: fixed;
-  bottom: calc(24px + env(safe-area-inset-bottom));
-  right: max(24px, calc((100vw - 560px) / 2 + 24px));
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  background: var(--coral);
-  color: #3d2400;
-  border: none;
-  box-shadow: 0 6px 18px rgba(0,0,0,0.35);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  z-index: 30;
-}
-.fab:hover { background: #ffce6b; }
-
-.menu-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(8, 5, 20, 0.55);
-  z-index: 50;
-  display: flex;
-  justify-content: flex-end;
-}
-.menu-drawer {
-  width: min(300px, 82vw);
-  height: 100%;
-  background: var(--bg-surface);
-  border-left: 1px solid var(--line);
-  padding: calc(20px + env(safe-area-inset-top)) 14px calc(20px + env(safe-area-inset-bottom)) 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  overflow-y: auto;
-}
-.menu-user { display: flex; align-items: center; gap: 10px; padding: 6px 6px 16px; }
-.menu-user-info { min-width: 0; }
-.menu-user-name { font-weight: 700; font-size: 14px; color: var(--ice); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.menu-user-email { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.menu-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  background: none;
-  border: none;
-  color: var(--ice);
-  font-size: 14px;
-  font-weight: 500;
-  padding: 12px 8px;
-  border-radius: 8px;
-  cursor: pointer;
-  text-align: left;
-}
-.menu-item:hover { background: rgba(255,255,255,0.06); }
-.menu-item svg { color: var(--muted); flex-shrink: 0; }
-.menu-item-danger { color: var(--laser-fg); }
-.menu-item-danger svg { color: var(--laser-fg); }
-.menu-divider { height: 1px; background: var(--line); margin: 8px 4px; }
-
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(8, 5, 20, 0.6);
-  z-index: 60;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-}
-.modal-card {
-  width: 100%;
-  max-width: 560px;
-  max-height: 85vh;
-  overflow-y: auto;
-  background: var(--bg-deep);
-  border: 1px solid var(--line);
-  border-radius: 16px 16px 0 0;
-  padding: 16px 18px 24px;
-}
-.modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-.modal-head h3 { font-family: 'Space Grotesk', sans-serif; font-size: 16px; margin: 0; color: var(--ice); }
-
-.avatar-row { display: flex; align-items: center; gap: 12px; }
-.avatar-img { border-radius: 50%; object-fit: cover; }
-.avatar-fallback {
-  border-radius: 50%;
-  background: var(--purple);
-  color: var(--ice);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: 700;
-  font-family: 'Space Grotesk', sans-serif;
-}
-
-.year-review {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-.review-stat {
-  background: var(--bg-surface);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 14px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.review-stat-wide { grid-column: 1 / -1; }
-.review-stat-value {
-  font-family: 'IBM Plex Mono', monospace;
-  font-weight: 700;
-  font-size: 20px;
-  color: var(--ice);
-}
-.review-stat-label { font-size: 11px; color: var(--muted); }
-.review-stat-delta { font-size: 10.5px; color: var(--muted); margin-top: 1px; }
-.review-stat-delta.delta-up { color: var(--coral-fg); }
-.review-stat-delta.delta-down { color: var(--laser-fg); }
-.source-bar {
-  display: flex;
-  height: 8px;
-  border-radius: 5px;
-  overflow: hidden;
-  background: var(--bg-surface-2);
-  margin: 2px 0 4px;
-}
-.source-bar-flight { background: var(--coral); }
-.source-bar-bonus { background: var(--fuchsia); }
-
-.cost-year-totals { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
-.cost-year-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: var(--bg-surface);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 7px 10px;
-  font-size: 11.5px;
-}
-.cost-year-label { font-weight: 700; color: var(--ice); flex-shrink: 0; }
-.cost-year-breakdown { display: flex; gap: 8px; flex-wrap: wrap; color: var(--muted); flex: 1; }
-.cost-year-total {
-  font-family: 'IBM Plex Mono', monospace;
-  font-weight: 600;
-  color: var(--ice);
-  flex-shrink: 0;
-  margin-left: auto;
-}
-
-.tier-benefits { display: flex; flex-direction: column; gap: 12px; }
-.tier-benefit-card {
-  background: var(--bg-surface);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 12px 14px;
-}
-.tier-benefit-head {
-  font-family: 'Space Grotesk', sans-serif;
-  font-weight: 700;
-  font-size: 14px;
-  border-bottom: 1px solid;
-  padding-bottom: 6px;
-  margin-bottom: 8px;
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-}
-.tier-benefit-threshold { font-size: 11px; font-weight: 500; color: var(--muted); }
-.tier-benefit-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
-.tier-benefit-list li { font-size: 12.5px; color: var(--ice); line-height: 1.4; }
-
-.board-main { padding: 14px 16px calc(100px + env(safe-area-inset-bottom)) 16px; }
-.panel { display: flex; flex-direction: column; gap: 12px; }
-
-.card-label { font-size: 12px; color: var(--muted); font-weight: 600; letter-spacing: 0.3px; }
-
-.points-card {
-  background: linear-gradient(135deg, var(--bg-surface-2), var(--bg-surface));
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  padding: 20px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-}
-.card-unit { font-size: 11px; color: var(--muted); }
-.card-value-estimate { font-size: 10px; color: var(--muted); opacity: 0.75; text-align: center; }
-
-.lifetime-card {
-  background: var(--bg-surface);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 14px 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.lifetime-head { display: flex; align-items: center; justify-content: space-between; }
-.lifetime-value {
-  font-family: 'IBM Plex Mono', monospace;
-  font-weight: 600;
-  font-size: 22px;
-  color: var(--fuchsia-fg);
-}
-.lifetime-bar { margin-top: 6px; }
-.lifetime-bar-fill { background: linear-gradient(90deg, #006a4e, var(--coral)); }
-.milestone-pending { color: var(--muted); border-color: var(--line); }
-.milestone-reached { color: #ffce6b; border-color: #006a4e; }
-
-.totals-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-.total-tile {
-  background: var(--bg-surface);
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--tile-color, var(--line));
-  border-radius: 8px;
-  padding: 9px 11px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.total-label { font-size: 10.5px; color: var(--muted); font-weight: 600; letter-spacing: 0.2px; }
-.total-value { font-family: 'IBM Plex Mono', monospace; font-size: 17px; font-weight: 600; color: var(--ice); }
-.totals-hint { margin-top: -6px; }
-
-.flap-number { display: flex; gap: 3px; }
-.flap-digit {
-  font-family: 'IBM Plex Mono', monospace;
-  font-weight: 600;
-  font-size: 32px;
-  background: #000d29;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  padding: 2px 6px;
-  color: #f3a529;
-  text-align: center;
-  animation: flapin 0.35s ease;
-}
-@media (prefers-reduced-motion: reduce) { .flap-digit { animation: none; } }
-@keyframes flapin { 0% { transform: rotateX(70deg); opacity: 0.3; } 100% { transform: rotateX(0deg); opacity: 1; } }
-
-.tier-donut-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-.tier-donut {
-  background: var(--bg-surface);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 8px 6px 10px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-}
-.tier-donut-chart { position: relative; width: 100%; }
-.tier-donut-center {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  font-family: 'IBM Plex Mono', monospace;
-  font-weight: 600;
-  font-size: 13px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.tier-donut-name {
-  font-family: 'Space Grotesk', sans-serif;
-  font-weight: 700;
-  font-size: 12.5px;
-  margin-top: -4px;
-}
-.tier-donut-sub { font-size: 10.5px; color: var(--muted); }
-.tier-donut-benefit { font-size: 10px; color: var(--muted); opacity: 0.85; margin-top: 1px; }
-
-.goals-manage-list { display: flex; flex-direction: column; gap: 8px; }
-.goal-manage-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  background: var(--bg-surface);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 10px 12px;
-  font-size: 13px;
-  color: var(--ice);
-}
-
-.goal-card, .status-card {
-  background: var(--bg-surface);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.goal-head { display: flex; justify-content: space-between; font-size: 13px; }
-.status-head { display: flex; justify-content: space-between; align-items: center; }
-.tier-badge {
-  font-family: 'Space Grotesk', sans-serif;
-  font-weight: 700;
-  font-size: 12px;
-  border: 1px solid;
-  border-radius: 20px;
-  padding: 3px 10px;
-}
-.tier-badge-group { display: flex; align-items: center; gap: 6px; }
-.oneworld-badge {
-  font-size: 10px;
-  font-weight: 600;
-  color: var(--muted);
-  background: rgba(255,255,255,0.08);
-  border-radius: 20px;
-  padding: 3px 9px;
-  white-space: nowrap;
-}
-.status-number { font-family: 'IBM Plex Mono', monospace; font-size: 20px; font-weight: 600; color: var(--ice); }
-.goal-bar { height: 8px; background: var(--bg-surface-2); border-radius: 5px; overflow: hidden; }
-.goal-bar-fill { height: 100%; }
-.points-fill { background: linear-gradient(90deg, var(--coral), #0062b2); }
-.status-fill { transition: width 0.3s ease; }
-.goal-foot { font-size: 11.5px; color: var(--muted); }
-.link-btn { background: none; border: none; color: var(--fuchsia-fg); font-size: 12px; cursor: pointer; font-weight: 600; }
-.hint { font-size: 11px; color: var(--muted); line-height: 1.5; margin: 2px 0 0 0; }
-
-.chart-wrap { margin: 2px -4px; }
-.chart-caption { font-size: 11px; color: var(--muted); margin: 0 4px 2px; font-weight: 600; }
-
-.panel-head { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; }
-.panel-head h2 { font-family: 'Space Grotesk', sans-serif; font-size: 15px; margin: 0; }
-.header-actions { display: flex; gap: 8px; }
-
-.year-select {
-  background: var(--bg-surface);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 6px 10px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--ice);
-  cursor: pointer;
-}
-
-.import-result {
-  font-size: 12px;
-  color: var(--coral-fg);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.import-result.err { color: var(--laser-fg); }
-
-.warn-banner {
-  background: rgba(227, 38, 54, 0.12);
-  border: 1px solid var(--laser);
-  border-radius: 8px;
-  padding: 9px 12px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  font-size: 12px;
-  color: var(--ice);
-}
-
-.upcoming-section { display: flex; flex-direction: column; gap: 8px; }
-.upcoming-heading {
-  font-family: 'Space Grotesk', sans-serif;
-  font-weight: 700;
-  font-size: 13px;
-  color: var(--ice);
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-.upcoming-heading .group-subtotal { font-weight: 500; font-size: 11px; }
-.planned-card {
-  background: var(--bg-surface);
-  border: 1px dashed var(--fuchsia);
-  border-radius: 10px;
-  padding: 12px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.planned-desc { color: var(--ice); font-size: 13.5px; font-weight: 600; }
-.planned-est { font-size: 12px; color: var(--muted); }
-.planned-est strong.pos { color: var(--coral-fg); }
-.planned-est strong.neg { color: var(--laser-fg); }
-.review-card { border-color: var(--coral); }
-
-.add-card input[type="file"] {
-  font-size: 12px;
-  color: var(--muted);
-}
-.add-card code {
-  font-family: 'IBM Plex Mono', monospace;
-  font-size: 10.5px;
-  color: var(--coral-fg);
-}
-
-.btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 10px 14px;
-  border-radius: 9px;
-  font-size: 13.5px;
-  font-weight: 600;
-  cursor: pointer;
-  border: 1px solid transparent;
-}
-.btn-sm { padding: 7px 11px; font-size: 12.5px; }
-.btn-primary { background: var(--coral); color: #3d2400; }
-.btn-primary:hover { background: #ffce6b; }
-.btn-ghost { background: transparent; border-color: var(--line); color: var(--ice); }
-.btn-ghost:hover { border-color: var(--coral-fg); color: var(--coral-fg); }
-
-.add-card {
-  background: var(--bg-surface);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.add-card.compact { margin-top: -4px; }
-
-.field-row { display: flex; gap: 10px; }
-.field { display: flex; flex-direction: column; gap: 5px; flex: 1; min-width: 0; font-size: 12px; color: var(--muted); font-weight: 600; }
-.field input,
-.field select {
-  background: var(--bg-surface-2);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 9px 10px;
-  font-size: 14px;
-  color: var(--ice);
-  width: 100%;
-  min-width: 0;
-  max-width: 100%;
-  display: block;
-  box-sizing: border-box;
-  -webkit-min-logical-width: 0%;
-}
-.field input[type="date"] {
-  padding-right: 6px;
-  -webkit-appearance: none;
-  appearance: none;
-}
-.field input[type="date"]::-webkit-date-and-time-value {
-  text-align: left;
-}
-.field input[type="date"]::-webkit-calendar-picker-indicator {
-  margin-left: 4px;
-  padding: 0;
-}
-.field input:disabled { opacity: 0.4; }
-.field-inline { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--muted); font-weight: 500; }
-.field-inline input { accent-color: var(--coral); }
-.cta-row { display: flex; gap: 10px; flex-wrap: wrap; }
-
-.empty { color: var(--muted); font-size: 13px; }
-
-.search-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: var(--bg-surface);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 8px 10px;
-}
-.search-icon { color: var(--muted); flex-shrink: 0; }
-.search-input {
-  flex: 1;
-  background: none;
-  border: none;
-  color: var(--ice);
-  font-size: 14px;
-  min-width: 0;
-}
-.search-input::placeholder { color: var(--muted); }
-
-.airport-results {
-  display: flex;
-  flex-direction: column;
-  max-height: 240px;
-  overflow-y: auto;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-}
-.airport-result {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  padding: 8px 10px;
-  border-top: 1px solid var(--line);
-  font-size: 12.5px;
-}
-.airport-result:first-child { border-top: none; }
-.airport-code {
-  font-family: 'IBM Plex Mono', monospace;
-  font-weight: 700;
-  color: var(--coral-fg);
-  width: 34px;
-  flex-shrink: 0;
-}
-.airport-city { color: var(--ice); }
-
-.log-list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  background: var(--bg-surface);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 2px 10px;
-}
-
-.activity-groups { display: flex; flex-direction: column; gap: 16px; }
-.year-group { display: flex; flex-direction: column; gap: 8px; }
-.group-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 4px 2px;
-  text-align: left;
-  color: inherit;
-  font-family: inherit;
-}
-.group-heading-left { display: flex; align-items: center; gap: 6px; }
-.chevron { transition: transform 0.15s ease; flex-shrink: 0; color: var(--muted); }
-.chevron.collapsed { transform: rotate(-90deg); }
-.year-heading {
-  font-family: 'Space Grotesk', sans-serif;
-  font-weight: 700;
-  font-size: 15px;
-  color: var(--ice);
-}
-.month-group { display: flex; flex-direction: column; gap: 4px; }
-.month-heading {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
-}
-.group-subtotal { font-size: 11px; font-weight: 500; color: var(--muted); }
-.year-heading .group-subtotal { font-size: 12px; }
-.log-row-collapsed {
-  display: grid;
-  grid-template-columns: 1fr 74px 62px 18px;
-  gap: 8px;
-  align-items: center;
-  width: 100%;
-  font-size: 12px;
-  color: var(--muted);
-  padding: 10px 2px;
-  border-top: 1px solid var(--line);
-  background: none;
-  border-left: none;
-  border-right: none;
-  border-bottom: none;
-  cursor: pointer;
-  text-align: left;
-  font-family: inherit;
-}
-.log-row-collapsed:first-child { border-top: none; }
-.log-row-collapsed:hover { background: rgba(255,255,255,0.04); }
-.row-chevron { color: var(--muted); flex-shrink: 0; transition: transform 0.15s ease; }
-.row-chevron.collapsed { transform: rotate(180deg); }
-
-.log-row-expanded {
-  padding: 10px 2px 12px;
-  border-top: 1px solid var(--line);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.log-row-expanded:first-child { border-top: none; }
-.expanded-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 0;
-  color: var(--muted);
-  font-family: inherit;
-  font-size: 10.5px;
-}
-.expanded-desc { color: var(--ice); font-size: 13.5px; font-weight: 600; line-height: 1.4; }
-.expanded-breakdown { display: flex; flex-wrap: wrap; gap: 6px; }
-.expanded-notes { font-size: 12px; color: var(--muted); font-style: italic; }
-.expanded-pill {
-  font-size: 11px;
-  color: var(--muted);
-  background: rgba(255,255,255,0.06);
-  border-radius: 6px;
-  padding: 3px 8px;
-}
-.expanded-total { font-size: 12.5px; color: var(--muted); }
-.expanded-total strong.pos { color: var(--coral-fg); }
-.expanded-total strong.neg { color: var(--laser-fg); }
-.flightaware-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--fuchsia-fg);
-  text-decoration: none;
-  font-weight: 600;
-  width: fit-content;
-}
-.flightaware-link:hover { text-decoration: underline; }
-.flightaware-hint { font-size: 10.5px; color: var(--muted); margin: 2px 0 0; }
-.expanded-actions { display: flex; gap: 8px; margin-top: 2px; }
-.expanded-btn { flex: 1; justify-content: center; }
-.danger-text { color: var(--laser-fg); }
-.danger-text:hover { border-color: var(--laser-fg); color: var(--laser-fg); }
-.btn-danger { background: var(--laser); color: #2b0e0c; }
-.btn-danger:hover { background: #ff8f66; }
-.confirm-row { align-items: center; }
-.confirm-text { font-size: 12.5px; color: var(--ice); flex: 1; }
-
-.tx-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.tx-date { font-size: 10.5px; color: var(--muted); }
-.tx-desc { color: var(--ice); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tx-amt { text-align: right; font-family: 'IBM Plex Mono', monospace; font-weight: 600; }
-.tx-amt.pos { color: var(--coral-fg); }
-.tx-amt.neg { color: var(--laser-fg); }
-.tx-status { text-align: right; color: var(--fuchsia-fg); font-family: 'IBM Plex Mono', monospace; font-size: 11px; }
-
-.preview-row { font-size: 12.5px; color: var(--muted); }
-.preview-row strong.pos { color: var(--coral-fg); }
-.preview-row strong.neg { color: var(--laser-fg); }
-.preview-sp { color: var(--fuchsia-fg); }
-
-.icon-btn { background: none; border: none; color: var(--muted); cursor: pointer; padding: 2px; border-radius: 6px; display: flex; }
-.icon-btn:hover { color: var(--laser-fg); background: rgba(255,255,255,0.12); }
-
-.loading-row { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; padding: 20px 0; }
-.spin { animation: spin 1s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
-
-@media (max-width: 420px) {
-  .field-row { flex-direction: column; }
-  .log-row-collapsed { grid-template-columns: 1fr 56px 44px 16px; font-size: 10.5px; }
-  .totals-grid { grid-template-columns: 1fr; }
-}
-`;

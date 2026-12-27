@@ -9,7 +9,11 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource-variable/antonio": "^6.0.0",
+    "@fontsource-variable/funnel-sans": "^6.0.0",
+    "@fontsource-variable/unbounded": "^6.0.1",
     "@supabase/supabase-js": "^2.45.0",
+    "d3-geo": "^3.1.2",
     "lucide-react": "^0.383.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
