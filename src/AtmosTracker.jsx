@@ -1,71 +1,17 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { ArrowLeft, ChevronRight, Plus, Trash2, X, Award, Loader2, Sparkles, Upload, Check, Pencil, ChevronDown, Menu, LogOut, User, Camera, KeyRound, Plane, Search, Download, Star, MapPin, Briefcase, CreditCard, Sun, Moon } from "lucide-react";
+import { ArrowLeft, ChevronRight, Plus, Trash2, X, Award, Loader2, Sparkles, Upload, Check, Pencil, ChevronDown, Menu, LogOut, User, Camera, KeyRound, Plane, Search, Download, Star, MapPin, Briefcase, CreditCard, Sun, Moon, Route } from "lucide-react";
 import { BoardingPass, FlightArc, Modal, RouteMap, TierGauge, Trend } from "./ui";
 import { AIRPORTS, autoDescription, searchAirports } from "./airports";
 import TripBuilder from "./TripBuilder";
 import { airportDistance } from "./geo";
+import { METHODS, milestonesFor, repriceBooked, statusEnds, TIERS, validMethod } from "./atmosRules";
+import { EarnMethod, Milestones, TierBenefits } from "./Program";
 
-// ---------- Atmos Rewards program constants (2026) ----------
-// Status points reset each calendar year; earned benefits run through Dec 31 of the following year.
-const TIERS = [
-  { name: "Silver", threshold: 20000, color: "#d9e1e2" },
-  { name: "Gold", threshold: 40000, color: "#f2c14e" },
-  { name: "Platinum", threshold: 80000, color: "#46a7de" },
-  { name: "Titanium", threshold: 135000, color: "#b07fd1" },
-];
+// ---------- Atmos Rewards (the rules themselves are in atmosRules.js) ----------
 const MILLION_MILER = 1000000;
 // Rough valuation estimate — third-party points-tracking sites put Atmos points in the
 // 1.2 to 1.5 cent range depending on redemption; 1.4 cents is a reasonable middle estimate.
 const CENTS_PER_POINT = 1.4;
-
-// Real Atmos Rewards tier benefits, current for 2026.
-// oneworld alliance tier each Atmos level carries.
-const ONEWORLD_TIER = { Silver: "Ruby", Gold: "Sapphire", Platinum: "Emerald", Titanium: "Emerald" };
-
-const TIER_BENEFITS = {
-  Silver: {
-    highlight: "1 free bag \u00b7 25% bonus",
-    perks: [
-      "1 free checked bag",
-      "25% bonus on redeemable points",
-      "Preferred seating & priority check-in/boarding",
-      "Priority check-in & boarding across oneworld airlines",
-      "Complimentary upgrade eligibility on Alaska, Hawaiian & eligible American flights",
-    ],
-  },
-  Gold: {
-    highlight: "2 free bags \u00b7 50% bonus",
-    perks: [
-      "2 free checked bags",
-      "50% bonus on redeemable points",
-      "Same-day flight changes on eligible flights",
-      "Business-class lounge access on eligible international oneworld flights",
-      "Stronger upgrade priority than Silver",
-    ],
-  },
-  Platinum: {
-    highlight: "3 free bags \u00b7 100% bonus",
-    perks: [
-      "3 free checked bags",
-      "100% bonus on redeemable points",
-      "First & business-class lounge access on qualifying international oneworld travel",
-      "Highest upgrade & standby priority",
-      "Same-day change/standby fees waived",
-      "First alcoholic beverage free in Main Cabin",
-    ],
-  },
-  Titanium: {
-    highlight: "150% bonus \u00b7 free meal",
-    perks: [
-      "Most Platinum perks, with higher priority",
-      "150% bonus on redeemable points",
-      "Complimentary meal in Main Cabin on every flight",
-      "Highest oneworld lounge & priority tier",
-      "Global upgrade eligibility on select long-haul international routes (extends to one companion)",
-      "Choice of a milestone reward each year (e.g. bonus points, upgrade certificate)",
-    ],
-  },
-};
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 // Local calendar date. (toISOString would give tomorrow's date every afternoon in Hawaii.)
@@ -646,6 +592,14 @@ async function saveLifetimeStart(ls) {
     /* best effort */
   }
 }
+const loadEarnMethod = async () => validMethod(await readJSON("atmos-earn-method", "distance"));
+async function saveEarnMethod(m) {
+  try {
+    await window.storage.set("atmos-earn-method", JSON.stringify(m), false);
+  } catch {
+    /* best effort */
+  }
+}
 const loadTrips = () => readJSON("atmos-trips", []);
 async function saveTrips(trips) {
   try {
@@ -703,6 +657,7 @@ export default function AtmosTracker({
   const [goals, setGoals] = useState([]);
   const [openingBalance, setOpeningBalance] = useState(null);
   const [lifetimeStart, setLifetimeStart] = useState(null);
+  const [earnMethod, setEarnMethod] = useState("distance"); // how flights earn from 2027 on
   const [trips, setTrips] = useState([]);
   const [credits, setCredits] = useState([]);
   const [dismissedSuggestions, setDismissedSuggestions] = useState([]);
@@ -742,7 +697,7 @@ export default function AtmosTracker({
   const loadAll = async () => {
     setLoadError(false);
     try {
-      const [tx, g, ob, ls, tr, ds, li, le, cr, th] = await Promise.all([
+      const [tx, g, ob, ls, tr, ds, li, le, cr, th, em] = await Promise.all([
         loadTx(),
         loadGoals(),
         loadOpeningBalance(),
@@ -753,6 +708,7 @@ export default function AtmosTracker({
         loadTimestamp("atmos-last-export"),
         loadCredits(),
         loadTimestamp("atmos-theme"),
+        loadEarnMethod(),
       ]);
       const { migrated, changed } = migrateFlightFields(tx);
       setTransactions(migrated);
@@ -760,6 +716,7 @@ export default function AtmosTracker({
       setGoals(g);
       setOpeningBalance(ob);
       setLifetimeStart(ls);
+      setEarnMethod(em);
       setTrips(tr);
       setDismissedSuggestions(ds);
       setLastImportAt(li);
@@ -839,17 +796,19 @@ export default function AtmosTracker({
         loadTrips(),
         loadDismissedSuggestions(),
         loadCredits(),
+        loadEarnMethod(),
       ]);
     } catch {
       showToast("Couldn't refresh. Check your connection.");
       return;
     }
-    const [tx, g, ob, ls, tr, ds, cr] = fresh;
+    const [tx, g, ob, ls, tr, ds, cr, em] = fresh;
     const { migrated: migratedTx } = migrateFlightFields(tx);
     setTransactions(migratedTx);
     setGoals(g);
     setOpeningBalance(ob);
     setLifetimeStart(ls);
+    setEarnMethod(em);
     setTrips(tr);
     setDismissedSuggestions(ds);
     setCredits(cr);
@@ -960,6 +919,13 @@ export default function AtmosTracker({
   const persistOpening = (next) => {
     setOpeningBalance(next);
     saveOpeningBalance(next);
+  };
+  const changeEarnMethod = (next) => {
+    setEarnMethod(next);
+    saveEarnMethod(next);
+    persistTx(repriceBooked(next, earnMethod, transactions, trips));
+    setActiveModal(null);
+    showToast(`Now estimating by ${METHODS[next].name.toLowerCase()}`);
   };
   const persistLifetimeStart = (next) => {
     setLifetimeStart(next);
@@ -1249,21 +1215,32 @@ export default function AtmosTracker({
   const closeToNextTier =
     tierInfoThisYear.next && remainingToNextTierThisYear > 0 && remainingToNextTierThisYear <= Math.round(tierInfoThisYear.next.threshold * 0.1);
 
-  const isDecember = new Date().getMonth() === 11;
-  const daysUntilYearEnd = Math.ceil((new Date(yearNow, 11, 31) - new Date()) / 86400000);
-  const prevYearStatus = useMemo(
-    () =>
+  // Status lasts through January 31, two years after the year it was earned in. So last year's
+  // tier still counts all of this year, and in January the one from the year before does too.
+  const tierRank = (t) => (t ? TIERS.indexOf(t) : -1);
+  const tierEarnedIn = (y) =>
+    getTierInfo(
       confirmedTransactions
-        .filter((t) => isValidISODate(t.date) && yearOf(t.date) === yearNow - 1)
-        .reduce((s, t) => s + statusDelta(t), 0),
-    [confirmedTransactions, yearNow]
-  );
-  const prevTierInfo = getTierInfo(prevYearStatus);
-  const benefitsExpiringSoon =
-    isDecember &&
-    daysUntilYearEnd >= 0 &&
-    prevTierInfo.current &&
-    (!tierInfoThisYear.current || TIERS.indexOf(tierInfoThisYear.current) < TIERS.indexOf(prevTierInfo.current));
+        .filter((t) => isValidISODate(t.date) && yearOf(t.date) === y)
+        .reduce((s, t) => s + statusDelta(t), 0)
+    ).current;
+  const monthNow = new Date().getMonth();
+  const lastTier = tierEarnedIn(yearNow - 1);
+  const olderTier = monthNow === 0 ? tierEarnedIn(yearNow - 2) : null;
+  const held = [
+    { tier: tierInfoThisYear.current, year: yearNow },
+    { tier: lastTier, year: yearNow - 1 },
+    { tier: olderTier, year: yearNow - 2 },
+  ].reduce((a, b) => (tierRank(b.tier) > tierRank(a.tier) ? b : a));
+  const heldTier = held.tier;
+  const heldFromBefore = !!heldTier && held.year < yearNow;
+  // From December on, warn when a better tier is about to run out.
+  const ending =
+    monthNow === 11 && tierRank(lastTier) > tierRank(tierInfoThisYear.current)
+      ? { tier: lastTier, year: yearNow - 1, after: tierInfoThisYear.current }
+      : monthNow === 0 && heldFromBefore && held.year === yearNow - 2
+      ? { tier: olderTier, year: yearNow - 2, after: tierRank(lastTier) > tierRank(tierInfoThisYear.current) ? lastTier : tierInfoThisYear.current }
+      : null;
 
   const invalidCount = useMemo(
     () => confirmedTransactions.filter((t) => !isValidISODate(t.date)).length,
@@ -1567,12 +1544,8 @@ function buildYearMonthGroups(source) {
     return { pts, label: monthLabelLong(`${key}-01`) };
   }, [confirmedTransactions, today]);
 
-  // Status earned in one year is held through the end of the next, so early in a new year
-  // you still have last year's tier even though this year's points are back at zero.
-  const tierRank = (t) => (t ? TIERS.indexOf(t) : -1);
-  const heldFromLastYear = tierRank(prevTierInfo.current) > tierRank(tierInfoThisYear.current);
-  const heldTier = heldFromLastYear ? prevTierInfo.current : tierInfoThisYear.current;
-  const heldThrough = heldFromLastYear ? yearNow : yearNow + 1;
+  // The latest year with a good run of flights to compare against: last year, early in a new one.
+  const flownYear = yearFlightEntries.length >= 6 ? yearNow : yearNow - 1;
 
   const codesFor = (trip) => ({ confirmation: trip.confirmationCode, ticket: trip.ticketNumber });
   const seatsFor = (v) => v.legs.map((l) => ({ key: l.id, from: l.from, to: l.to, seat: l.seat }));
@@ -1884,12 +1857,11 @@ function buildYearMonthGroups(source) {
       </div>
 
       <div className="stack">
-        {benefitsExpiringSoon && !dismissedReminders.has("expiring") && (
+        {ending && !dismissedReminders.has("expiring") && (
           <div className="reminder-banner">
             <span>
-              Your {yearNow - 1} {prevTierInfo.current.name} benefits end Dec 31, {daysUntilYearEnd}{" "}
-              {daysUntilYearEnd === 1 ? "day" : "days"} from now. For {yearNow + 1} you have{" "}
-              {tierInfoThisYear.current ? tierInfoThisYear.current.name : "no tier yet"}.
+              Your {ending.tier.name} benefits end {statusEnds(ending.year)}. After that you have{" "}
+              {ending.after ? ending.after.name : "no tier yet"}.
             </span>
             <button
               className="icon-btn"
@@ -1931,7 +1903,12 @@ function buildYearMonthGroups(source) {
           <span className="tier-card-text">
             <span className="display-md">{heldTier ? heldTier.name : "No tier yet"}</span>
             <span className="muted">
-              {tierInfoThisYear.next ? (
+              {heldFromBefore ? (
+                <>
+                  <strong className="num">{(heldTier.threshold - statusThisYearAlways).toLocaleString()}</strong> to keep it for{" "}
+                  {yearNow + 1}
+                </>
+              ) : tierInfoThisYear.next ? (
                 <>
                   <strong className="num">{remainingToNextTierThisYear.toLocaleString()}</strong> to{" "}
                   {tierInfoThisYear.next.name}
@@ -2413,7 +2390,10 @@ function buildYearMonthGroups(source) {
   );
 
   const passTier = viewYear === yearNow ? heldTier : tierInfo.current;
-  const passThrough = viewYear === yearNow ? heldThrough : viewYear + 1;
+  const passYear = viewYear === yearNow ? held.year : viewYear;
+  const passEnded = viewYear !== "all" && `${passYear + 2}-01-31` < today;
+  const milestoneYear = viewYear === "all" ? yearNow : viewYear;
+  const nextMilestone = milestonesFor(milestoneYear).find((m) => statusForViewYear < m.at);
   const statusScreen = (
     <div className="stack stack-top">
       <div className="screen-head">
@@ -2440,6 +2420,11 @@ function buildYearMonthGroups(source) {
               <span className="muted">status points in {viewYear}</span>
             </div>
           </div>
+          {viewYear === yearNow && heldFromBefore && (
+            <p className="hint hint-center">
+              You still have {heldTier.name} from your {held.year} points, through {statusEnds(held.year)}.
+            </p>
+          )}
           {flightsToNextTier && (
             <p className="hint hint-center">
               About {flightsToNextTier.toLocaleString()} more flight{flightsToNextTier === 1 ? "" : "s"} to{" "}
@@ -2470,12 +2455,26 @@ function buildYearMonthGroups(source) {
               );
             })}
           </button>
+          {nextMilestone && (
+            <button className="card" onClick={() => setActiveModal("milestones")}>
+              <span className="card-head">
+                <span>Next milestone</span>
+                <span className="link-text">
+                  See perks <ChevronRight size={16} />
+                </span>
+              </span>
+              <span className="figure-row">
+                <strong className="num">{nextMilestone.at.toLocaleString()}</strong>
+                <span className="muted">{(nextMilestone.at - statusForViewYear).toLocaleString()} to go</span>
+              </span>
+            </button>
+          )}
           {passTier && (
             <div className="pass pass-solid">
               <span className="pass-top pass-top-split">
                 <span>
                   <span className="pass-fact-label">oneworld alliance</span>
-                  <span className="display-md">{ONEWORLD_TIER[passTier.name]}</span>
+                  <span className="display-md">{passTier.oneworld}</span>
                 </span>
                 <span className="pass-side">
                   comes with
@@ -2485,7 +2484,7 @@ function buildYearMonthGroups(source) {
               </span>
               <span className="pass-perf" aria-hidden="true" />
               <span className="pass-note">
-                {passThrough < yearNow ? "Lasted" : "Lasts"} through Dec 31, {passThrough}
+                {passEnded ? "Lasted" : "Lasts"} through {statusEnds(passYear)}
               </span>
             </div>
           )}
@@ -2568,6 +2567,7 @@ function buildYearMonthGroups(source) {
           trips={trips}
           transactions={transactions}
           today={today}
+          method={earnMethod}
           onSave={saveTripForm}
           onClose={() => setBuilding(null)}
           onOther={() => {
@@ -2665,6 +2665,15 @@ function buildYearMonthGroups(source) {
               }}
             >
               <Star size={16} /> Tier benefits
+            </button>
+            <button
+              className="menu-item"
+              onClick={() => {
+                setActiveModal("earnMethod");
+                setMenuOpen(false);
+              }}
+            >
+              <Route size={16} /> How you earn
             </button>
             <button
               className="menu-item"
@@ -2845,26 +2854,7 @@ function buildYearMonthGroups(source) {
 
       {activeModal === "tierBenefits" && (
         <Modal title="Tier benefits" onClose={() => setActiveModal(null)}>
-          <div className="tier-benefits">
-            {TIERS.map((tier) => (
-              <div className="tier-benefit-card" key={tier.name}>
-                <div className="tier-benefit-head">
-                  <span>
-                    {tier.name} <span className="oneworld-badge">oneworld {ONEWORLD_TIER[tier.name]}</span>
-                  </span>
-                  <span className="tier-benefit-threshold">{tier.threshold.toLocaleString()} pts</span>
-                </div>
-                <ul className="tier-benefit-list">
-                  {TIER_BENEFITS[tier.name].perks.map((perk, i) => (
-                    <li key={i}>{perk}</li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-            <p className="hint" style={{ margin: 0 }}>
-              Million Miler: reaching 1,000,000 lifetime miles grants lifetime Atmos Gold status;
-              2,000,000 lifetime miles grants lifetime Atmos Platinum.
-            </p>
+          <TierBenefits>
             {tierHistoryByYear.length > 0 && (
               <div className="tier-history">
                 <p className="card-label" style={{ margin: "4px 0 0" }}>
@@ -2883,7 +2873,19 @@ function buildYearMonthGroups(source) {
                 ))}
               </div>
             )}
-          </div>
+          </TierBenefits>
+        </Modal>
+      )}
+
+      {activeModal === "milestones" && (
+        <Modal title="Milestone perks" onClose={() => setActiveModal(null)}>
+          <Milestones year={milestoneYear} status={statusForViewYear} showNext={milestoneYear === yearNow && monthNow === 11} />
+        </Modal>
+      )}
+
+      {activeModal === "earnMethod" && (
+        <Modal title="How you earn" onClose={() => setActiveModal(null)}>
+          <EarnMethod method={earnMethod} transactions={transactions} trips={trips} yearNow={flownYear} onSave={changeEarnMethod} />
         </Modal>
       )}
 
@@ -3173,7 +3175,7 @@ function buildYearMonthGroups(source) {
               onClick={() => {
                 downloadTextFile(
                   `atmos-tracker-backup-${todayISO()}.json`,
-                  JSON.stringify({ transactions, goals, openingBalance, lifetimeStart, trips, credits }, null, 2),
+                  JSON.stringify({ transactions, goals, openingBalance, lifetimeStart, trips, credits, earnMethod }, null, 2),
                   "application/json"
                 );
                 const now = new Date().toISOString();
