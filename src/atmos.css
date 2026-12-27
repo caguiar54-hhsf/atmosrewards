@@ -496,3 +496,36 @@ body { margin: 0; background: var(--bg); }
   .pass-fields input { font-size: 18px; }
 }
 @media (prefers-reduced-motion: reduce) { .app-root * { transition: none !important; } }
+
+/* ---------- add a whole trip ---------- */
+.form-notice { margin: 0; padding: 14px 18px; border-radius: 20px; background: var(--raised); font-size: 14.5px; }
+.trip-form-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 6px 20px 0; }
+.app-root .trip-form .trip-form-head input { flex: 1; min-width: 0; height: 44px; font-family: var(--display); font-weight: 500; font-size: 16px; }
+.leg { margin: 0 20px; padding: 6px 0 8px; border-bottom: 1px solid var(--p-line); }
+.leg:last-child { border-bottom: 0; }
+.app-root .leg-top { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 46px; padding: 0; border: 0; background: none; color: var(--pass-ink); }
+.leg-route { display: flex; align-items: center; gap: 10px; font-family: var(--figures); font-weight: 600; font-size: 32px; line-height: 1.3; }
+.leg-route svg { color: var(--p-accent); }
+.leg-points { display: flex; align-items: center; gap: 4px; font-family: var(--figures); font-weight: 600; font-size: 21px; }
+.leg-points svg { color: var(--p-muted); margin-right: -4px; }
+.leg .pass-tag { display: block; margin: -4px 0 4px; font-size: 14px; }
+.leg-fields { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 0.5fr); gap: 14px; }
+.leg-fields label { display: flex; flex-direction: column; min-width: 0; }
+.leg-fields span { font-size: 13px; color: var(--p-muted); }
+.app-root .leg-fields input { height: 34px; font-family: var(--body); font-size: 16px; font-weight: 600; }
+.leg-fields input[type="date"] { appearance: none; -webkit-appearance: none; text-align: left; }
+.leg-fields input[type="date"]::-webkit-date-and-time-value { text-align: left; }
+.leg-draft { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; padding: 2px 20px 8px; }
+.leg-draft .code-field { flex: 1 1 104px; min-width: 0; }
+.leg-draft .flight-arc { flex: 0 1 90px; }
+.app-root .leg-draft input.long { font-size: 24px; }
+.pick-list .pick-head { padding: 14px 0 12px; color: var(--muted); font-size: 14.5px; }
+.pick-list button { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; min-height: 54px; padding: 0; border: 0; border-top: 1px solid var(--line); background: none; font-size: 16px; text-align: left; }
+.pick-list small { margin-left: 4px; font-size: 14px; color: var(--muted); }
+.pick-list strong { font-family: var(--figures); font-size: 20px; }
+.sheet-body > .link-btn { align-self: center; margin: 0; }
+.points-fields-one { grid-template-columns: 1fr; }
+.modal-card .points-field { background: var(--panel); }
+.email-box { width: 100%; height: 130px; padding: 14px 16px; border: 0; border-radius: 16px; background: var(--panel); color: var(--ink); font: 16px/1.4 var(--body); resize: vertical; }
+.add-card > .link-btn { align-self: center; margin: 0; }
+.btn-row .btn { padding: 0 14px; }

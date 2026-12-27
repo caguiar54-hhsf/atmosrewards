@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { X } from "lucide-react";
 import { buildRouteMap, placeLabels, routeKey } from "./geo";
 
 const fmtSigned = (n) => `${n >= 0 ? "+" : ""}${n.toLocaleString()}`;
@@ -150,5 +151,21 @@ export function TierGauge({ value, tiers, compact }) {
       <circle className="gauge-knob" cx={x} cy={y} r={compact ? 17 : 11} />
       <circle className="gauge-knob-dot" cx={x} cy={y} r={compact ? 7 : 5} />
     </svg>
+  );
+}
+
+export function Modal({ title, onClose, children }) {
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <h3>{title}</h3>
+          <button className="icon-btn" onClick={onClose} aria-label="Close">
+            <X size={16} />
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
   );
 }

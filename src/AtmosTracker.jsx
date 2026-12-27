@@ -13,7 +13,9 @@ import {
   BarChart,
   Bar,
 } from "recharts";
-import { BoardingPass, FlightArc, RouteMap, TierGauge } from "./ui";
+import { BoardingPass, FlightArc, Modal, RouteMap, TierGauge } from "./ui";
+import { AIRPORTS, autoDescription, searchAirports } from "./airports";
+import TripBuilder from "./TripBuilder";
 import { airportDistance } from "./geo";
 
 // ---------- Atmos Rewards program constants (2026) ----------
@@ -32,52 +34,6 @@ const CENTS_PER_POINT = 1.4;
 // Real Atmos Rewards tier benefits, current for 2026.
 // oneworld alliance tier each Atmos level carries.
 const ONEWORLD_TIER = { Silver: "Ruby", Gold: "Sapphire", Platinum: "Emerald", Titanium: "Emerald" };
-
-// Airport codes covering Alaska & Hawaiian's route network plus major oneworld hubs —
-// enough to cover almost anything that shows up in a real Atmos activity description.
-const AIRPORTS = [
-  ["ANC", "Anchorage, AK"], ["FAI", "Fairbanks, AK"], ["JNU", "Juneau, AK"], ["KTN", "Ketchikan, AK"],
-  ["SIT", "Sitka, AK"], ["ADQ", "Kodiak, AK"], ["BET", "Bethel, AK"], ["OTZ", "Kotzebue, AK"],
-  ["OME", "Nome, AK"], ["BRW", "Utqiagvik (Barrow), AK"], ["CDV", "Cordova, AK"], ["YAK", "Yakutat, AK"],
-  ["PSG", "Petersburg, AK"], ["WRG", "Wrangell, AK"], ["SEA", "Seattle, WA"], ["PDX", "Portland, OR"],
-  ["GEG", "Spokane, WA"], ["BLI", "Bellingham, WA"], ["EUG", "Eugene, OR"], ["RDM", "Redmond/Bend, OR"],
-  ["MFR", "Medford, OR"], ["BOI", "Boise, ID"], ["SFO", "San Francisco, CA"], ["OAK", "Oakland, CA"],
-  ["SJC", "San Jose, CA"], ["SAC", "Sacramento, CA"], ["LAX", "Los Angeles, CA"], ["SAN", "San Diego, CA"],
-  ["SNA", "Orange County (Santa Ana), CA"], ["BUR", "Burbank, CA"], ["ONT", "Ontario, CA"],
-  ["FAT", "Fresno, CA"], ["SBA", "Santa Barbara, CA"], ["LGB", "Long Beach, CA"], ["PSP", "Palm Springs, CA"],
-  ["LAS", "Las Vegas, NV"], ["RNO", "Reno, NV"], ["PHX", "Phoenix, AZ"], ["TUS", "Tucson, AZ"],
-  ["SLC", "Salt Lake City, UT"], ["DEN", "Denver, CO"], ["ABQ", "Albuquerque, NM"], ["MSP", "Minneapolis, MN"],
-  ["ORD", "Chicago, IL"], ["MDW", "Chicago (Midway), IL"], ["DFW", "Dallas/Fort Worth, TX"],
-  ["DAL", "Dallas (Love Field), TX"], ["IAH", "Houston, TX"], ["AUS", "Austin, TX"], ["SAT", "San Antonio, TX"],
-  ["MSY", "New Orleans, LA"], ["STL", "St. Louis, MO"], ["MCI", "Kansas City, MO"], ["MKE", "Milwaukee, WI"],
-  ["DTW", "Detroit, MI"], ["CLE", "Cleveland, OH"], ["CMH", "Columbus, OH"], ["CVG", "Cincinnati, OH"],
-  ["PIT", "Pittsburgh, PA"], ["ATL", "Atlanta, GA"], ["MIA", "Miami, FL"], ["FLL", "Fort Lauderdale, FL"],
-  ["MCO", "Orlando, FL"], ["TPA", "Tampa, FL"], ["JAX", "Jacksonville, FL"], ["RSW", "Fort Myers, FL"],
-  ["CLT", "Charlotte, NC"], ["RDU", "Raleigh-Durham, NC"], ["BNA", "Nashville, TN"], ["MEM", "Memphis, TN"],
-  ["IND", "Indianapolis, IN"], ["BWI", "Baltimore, MD"], ["DCA", "Washington, DC (Reagan)"],
-  ["IAD", "Washington, DC (Dulles)"], ["PHL", "Philadelphia, PA"], ["JFK", "New York (JFK), NY"],
-  ["LGA", "New York (LaGuardia), NY"], ["EWR", "Newark, NJ"], ["BOS", "Boston, MA"], ["PVD", "Providence, RI"],
-  ["BDL", "Hartford, CT"], ["HNL", "Honolulu, Oahu, HI"], ["OGG", "Kahului, Maui, HI"],
-  ["KOA", "Kailua-Kona, Big Island, HI"], ["ITO", "Hilo, Big Island, HI"], ["LIH", "Lihue, Kauai, HI"],
-  ["MKK", "Molokai, HI"], ["LNY", "Lanai, HI"], ["JHM", "Kapalua, Maui, HI"], ["YVR", "Vancouver, Canada"],
-  ["YYC", "Calgary, Canada"], ["YEG", "Edmonton, Canada"], ["YYZ", "Toronto, Canada"], ["YUL", "Montreal, Canada"],
-  ["CUN", "Cancun, Mexico"], ["PVR", "Puerto Vallarta, Mexico"], ["SJD", "Los Cabos, Mexico"],
-  ["MEX", "Mexico City, Mexico"], ["GDL", "Guadalajara, Mexico"], ["LIR", "Liberia, Costa Rica"],
-  ["SJO", "San Jose, Costa Rica"], ["BZE", "Belize City, Belize"], ["NRT", "Tokyo (Narita), Japan"],
-  ["HND", "Tokyo (Haneda), Japan"], ["CTS", "Sapporo, Japan"], ["KIX", "Osaka, Japan"], ["ICN", "Seoul, South Korea"],
-  ["TPE", "Taipei, Taiwan"], ["HKG", "Hong Kong"], ["PPT", "Papeete, Tahiti"], ["LHR", "London (Heathrow), UK"],
-  ["CDG", "Paris (Charles de Gaulle), France"], ["DXB", "Dubai, UAE"], ["DOH", "Doha, Qatar"],
-  ["SYD", "Sydney, Australia"], ["AKL", "Auckland, New Zealand"], ["GUM", "Guam"],
-];
-
-function searchAirports(query) {
-  const q = query.trim().toLowerCase();
-  if (!q) return [];
-  return AIRPORTS.filter(([code, city]) => code.toLowerCase().includes(q) || city.toLowerCase().includes(q)).slice(
-    0,
-    30
-  );
-}
 
 const TIER_BENEFITS = {
   Silver: {
@@ -537,14 +493,6 @@ function fmtDateRange(start, end) {
     : `${fmtShortDate(start)} to ${fmtShortDate(end)}`;
 }
 
-const AIRLINES = { AS: "Alaska Airlines", HA: "Hawaiian Airlines" };
-function autoDescription({ origin, destination, flightNumber, fareClass }) {
-  if (origin.length !== 3 || destination.length !== 3) return "";
-  return [AIRLINES[flightNumber.slice(0, 2)] || "Flight", `${origin}-${destination}`, flightNumber, fareClass]
-    .filter(Boolean)
-    .join(" ");
-}
-
 function getTierInfo(statusPoints) {
   let current = null;
   for (const t of TIERS) {
@@ -559,22 +507,6 @@ function getTierInfo(statusPoints) {
   // remaining Gold-to-Platinum span.
   const pct = next ? Math.min(100, Math.round((statusPoints / next.threshold) * 100)) : 100;
   return { current, next, pct };
-}
-
-function Modal({ title, onClose, children }) {
-  return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-head">
-          <h3>{title}</h3>
-          <button className="icon-btn" onClick={onClose} aria-label="Close">
-            <X size={16} />
-          </button>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
 }
 
 function AirportLookup() {
@@ -780,7 +712,8 @@ export default function AtmosTracker({
   const [selectedIds, setSelectedIds] = useState(() => new Set());
   const [groupingSuggestion, setGroupingSuggestion] = useState(null); // chain being named, or 'selection'
   const [lastDeleted, setLastDeleted] = useState(null); // { tx, timeoutId }
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(false); // the single-entry form, for card points and bonuses
+  const [building, setBuilding] = useState(null); // the trip form: null, or { tripId }
   const [editingTxId, setEditingTxId] = useState(null);
   const [expandedTxId, setExpandedTxId] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -1684,6 +1617,27 @@ function buildYearMonthGroups(source) {
     showToast(editing ? "Changes saved" : "Added");
   };
 
+  // Saves everything from the trip form in one go: the trip itself, new flights, changes to
+  // upcoming ones, and any upcoming ones that were removed.
+  const saveTripForm = ({ tripId, tripPatch, entries, removedIds }) => {
+    let id = tripId;
+    if (tripId === "new") {
+      id = uid();
+      persistTrips([...trips, { id, ...tripPatch }]);
+    } else if (tripId && Object.keys(tripPatch).length) {
+      updateTrip(tripId, tripPatch);
+    }
+    const changes = new Map(entries.filter((e) => e.id).map((e) => [e.id, e]));
+    const removed = new Set(removedIds);
+    persistTx([
+      ...transactions.filter((t) => !removed.has(t.id)).map((t) => (changes.has(t.id) ? { ...t, ...changes.get(t.id) } : t)),
+      ...entries.filter((e) => !e.id).map((e) => ({ ...e, id: uid(), tripId: id || null })),
+    ]);
+    setBuilding(null);
+    showToast(tripId === "new" ? "Trip added" : "Saved");
+    if (id && id !== openTripId) openTrip(id);
+  };
+
   const tripCostRow = (trip) => {
     const cost = [
       tripPointsCost(trip) ? `${tripPointsCost(trip).toLocaleString()} points` : "",
@@ -2200,10 +2154,13 @@ function buildYearMonthGroups(source) {
         {tripTags(openTripView.trip)}
         <div className="btn-row">
           <button className="btn btn-ghost" onClick={() => setActiveModal(`trip-edit-${openTripView.trip.id}`)}>
-            <Pencil size={16} /> Edit trip
+            <Pencil size={16} /> Edit
+          </button>
+          <button className="btn btn-ghost" onClick={() => setBuilding({ tripId: openTripView.trip.id })}>
+            <Plus size={16} /> Flight
           </button>
           <button className="btn btn-ghost" onClick={() => setActiveModal(`credit-new-${openTripView.trip.id}`)}>
-            <CreditCard size={16} /> Add credit
+            <CreditCard size={16} /> Credit
           </button>
         </div>
         {openTripView.upcoming && <p className="hint">Upcoming flights count toward your totals once you confirm you flew.</p>}
@@ -2645,11 +2602,26 @@ function buildYearMonthGroups(source) {
                 {name}
               </button>
             ))}
-            <button className="add-btn" onClick={() => setAdding(true)} aria-label="Add a flight">
+            <button className="add-btn" onClick={() => setBuilding({ tripId: "new" })} aria-label="Add a trip">
               <Plus size={24} strokeWidth={2.4} />
             </button>
           </nav>
         </>
+      )}
+
+      {building && (
+        <TripBuilder
+          initialTripId={building.tripId}
+          trips={trips}
+          transactions={transactions}
+          today={today}
+          onSave={saveTripForm}
+          onClose={() => setBuilding(null)}
+          onOther={() => {
+            setBuilding(null);
+            setAdding(true);
+          }}
+        />
       )}
 
       {(adding || editingTx) && (
@@ -4000,10 +3972,10 @@ function ActivityEditor({ onSave, onCancel, initial, trips = [], existingTransac
   );
 
   return (
-    <div className="sheet" role="dialog" aria-modal="true" aria-label={initial ? "Edit entry" : "Add a flight"}>
+    <div className="sheet" role="dialog" aria-modal="true" aria-label={initial ? "Edit entry" : "Add points"}>
       <div className="sheet-body">
         <div className="screen-head">
-          <h1>{initial ? "Edit entry" : "Add a flight"}</h1>
+          <h1>{initial ? "Edit entry" : "Add points"}</h1>
           <button className="round-btn" onClick={onCancel} aria-label="Close">
             <X size={20} strokeWidth={1.8} />
           </button>
@@ -4196,7 +4168,7 @@ function ActivityEditor({ onSave, onCancel, initial, trips = [], existingTransac
         )}
         {needsInfo && !buildTx().description && (
           <p className="form-error" role="alert">
-            Add where you flew from and to, or a description if this wasn't a flight.
+            Add a description, like the card or partner these points came from.
           </p>
         )}
         {dupWarning && (
