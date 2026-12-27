@@ -1652,6 +1652,7 @@ function buildYearMonthGroups(source) {
   const heldTier = heldFromLastYear ? prevTierInfo.current : tierInfoThisYear.current;
   const heldThrough = heldFromLastYear ? yearNow : yearNow + 1;
 
+  const codesFor = (trip) => ({ confirmation: trip.confirmationCode, ticket: trip.ticketNumber });
   const passFor = (v, extra = {}) => (
     <BoardingPass
       key={v.trip.id}
@@ -1664,6 +1665,7 @@ function buildYearMonthGroups(source) {
         { label: v.upcoming ? "Est. status" : "Status", value: v.sp },
         { label: "Flights", value: String(v.legs.length) },
       ]}
+      codes={codesFor(v.trip)}
       onClick={() => openTrip(v.trip.id)}
       {...extra}
     />
@@ -1708,12 +1710,10 @@ function buildYearMonthGroups(source) {
   const tripTags = (trip) => {
     const made = creditsForTrip(trip.id);
     const usedHere = creditsUsedOnTrip(trip.id);
-    if (!trip.confirmationCode && !trip.ticketNumber && !made.length && !usedHere.length)
+    if (!made.length && !usedHere.length)
       return null;
     return (
       <div className="trip-meta-row">
-        {trip.confirmationCode && <span className="trip-tag">Confirmation {trip.confirmationCode}</span>}
-        {trip.ticketNumber && <span className="trip-tag">Ticket {trip.ticketNumber}</span>}
         {usedHere.map((c) => renderUsedCreditChip(c))}
         {made.map((c) => renderTripCreditChip(c))}
       </div>
@@ -2187,6 +2187,7 @@ function buildYearMonthGroups(source) {
         </div>
         <BoardingPass
           solid
+          codes={codesFor(openTripView.trip)}
           from={openTripView.from}
           to={openTripView.to}
           facts={[
@@ -3916,12 +3917,16 @@ function ActivityEditor({ onSave, onCancel, initial, trips = [], existingTransac
   // null means untouched: show whatever the chosen trip already has.
   const [tripPaid, setTripPaid] = useState(null);
   const [tripPaidBy, setTripPaidBy] = useState(null);
+  const [tripConfirmation, setTripConfirmation] = useState(null);
+  const [tripTicket, setTripTicket] = useState(null);
   const chosenTrip = trips.find((t) => t.id === tripChoice);
   const savedPaidBy = `${chosenTrip?.paidWork ? "work" : ""}${chosenTrip?.paidPersonal ? "personal" : ""}`;
   const chooseTrip = (id) => {
     setTripChoice(id);
     setTripPaid(null);
     setTripPaidBy(null);
+    setTripConfirmation(null);
+    setTripTicket(null);
   };
   const [dupWarning, setDupWarning] = useState(false);
   const [needsInfo, setNeedsInfo] = useState(false);
@@ -3949,10 +3954,12 @@ function ActivityEditor({ onSave, onCancel, initial, trips = [], existingTransac
     notes: notes.trim(),
     tripId: tripChoice === "none" || tripChoice === "new" ? null : tripChoice,
     ...(tripChoice === "new" ? { __newTripName: newTripName.trim() || "Untitled trip" } : {}),
-    ...(tripChoice !== "none" && (tripPaid !== null || tripPaidBy !== null)
+    ...(tripChoice !== "none" && [tripPaid, tripPaidBy, tripConfirmation, tripTicket].some((v) => v !== null)
       ? {
           __tripPatch: {
             ...(tripPaid !== null ? { costCash: Math.max(0, Number(tripPaid) || 0) } : {}),
+            ...(tripConfirmation !== null ? { confirmationCode: tripConfirmation.trim() } : {}),
+            ...(tripTicket !== null ? { ticketNumber: tripTicket.trim() } : {}),
             ...(tripPaidBy !== null
               ? { paidWork: tripPaidBy.includes("work"), paidPersonal: tripPaidBy.includes("personal") }
               : {}),
@@ -4113,8 +4120,8 @@ function ActivityEditor({ onSave, onCancel, initial, trips = [], existingTransac
           )}
           {tripChoice === "none" ? (
             <div className="form-note">
-              <span>Amount paid</span>
-              <span className="muted">Choose a trip first</span>
+              <span>Cost and booking numbers</span>
+              <span className="muted">Choose a trip</span>
             </div>
           ) : (
             <>
@@ -4138,6 +4145,24 @@ function ActivityEditor({ onSave, onCancel, initial, trips = [], existingTransac
                   <option value="work">Work</option>
                   <option value="workpersonal">Both</option>
                 </select>
+              </label>
+              <label>
+                <span>Confirmation code</span>
+                <input
+                  value={tripConfirmation ?? (chosenTrip?.confirmationCode || "")}
+                  onChange={(e) => setTripConfirmation(e.target.value.toUpperCase())}
+                  placeholder="Optional"
+                  autoCapitalize="characters"
+                  autoCorrect="off"
+                />
+              </label>
+              <label>
+                <span>Ticket number</span>
+                <input
+                  value={tripTicket ?? (chosenTrip?.ticketNumber || "")}
+                  onChange={(e) => setTripTicket(e.target.value)}
+                  placeholder="Optional"
+                />
               </label>
             </>
           )}

@@ -209,6 +209,10 @@ body { margin: 0; background: var(--bg); }
 .pass-fact-label { font-size: 13px; color: var(--p-muted); }
 .pass-fact-value { font-family: var(--figures); font-weight: 600; font-size: 21px; line-height: 1.35; }
 
+.pass-codes { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; margin: 0 20px; padding: 10px 0 14px; border-top: 1px solid var(--p-line); }
+.pass-codes .pass-fact { min-width: 0; }
+.pass-codes .pass-fact-value { overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+
 /* ---------- trips ---------- */
 .trip-title { display: flex; flex-direction: column; gap: 4px; }
 .trip-title h1 { margin: 0; font-family: var(--display); font-weight: 500; font-size: 24px; line-height: 1.25; overflow-wrap: anywhere; }
