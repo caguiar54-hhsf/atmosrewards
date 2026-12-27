@@ -30,15 +30,15 @@
   --raised: #ffffff;
   --selected: #dbe2eb;
   --line: #dfe5ed;
-  --track: #d0d9e4;
+  --track: #b9c8da;
   --perf: #c5cfdb;
-  --land: #d8e0ea;
+  --land: #a3c0db;
   --routes: #7f90a8;
   --ink: #12264a;
-  --muted: #4e5d75;
+  --muted: #42516a;
   --accent: #bf450c;
   --on-accent: #ffffff;
-  --accent-text: #b0400b;
+  --accent-text: #a23907;
   --danger: #b3203e;
   --pass: #12264a;
   --pass-ink: #eef1f5;
@@ -55,12 +55,20 @@ body { margin: 0; background: var(--bg); }
   --body: "Funnel Sans Variable", system-ui, sans-serif;
   --display: "Unbounded Variable", "Funnel Sans Variable", sans-serif;
   --figures: "Antonio Variable", "Arial Narrow", sans-serif;
-  background: var(--bg);
+  isolation: isolate;
   color: var(--ink);
   font-family: var(--body);
   font-size: 15px;
   line-height: 1.4;
   -webkit-font-smoothing: antialiased;
+}
+/* the sky: stars in dark mode, clouds in light mode. It stays put while the page scrolls. */
+.app-root::before, .auth-root::before {
+  content: ""; position: fixed; z-index: -1; inset: 0; pointer-events: none;
+  background: url("./sky/stars.svg") top center, linear-gradient(#08142a, var(--bg) 45%, #10233f);
+}
+:root[data-theme="light"] .app-root::before, :root[data-theme="light"] .auth-root::before {
+  background: url("./sky/clouds.svg") top center, linear-gradient(#bcd6ee, #d6e5f3 45%, #e6edf5);
 }
 .app-root { max-width: 560px; margin: 0 auto; min-height: 100vh; min-height: 100dvh; position: relative; }
 .app-root *, .auth-root * { box-sizing: border-box; }
@@ -122,8 +130,7 @@ body { margin: 0; background: var(--bg); }
 .trip-hero { height: calc(276px + env(safe-area-inset-top)); }
 .trip-hero-plain { height: calc(84px + env(safe-area-inset-top)); }
 .route-map { position: absolute; left: 0; right: 0; top: env(safe-area-inset-top); overflow: hidden; }
-.route-map svg { display: block; }
-.map-fade { position: absolute; left: 0; right: 0; bottom: 0; height: 110px; background: linear-gradient(transparent, var(--bg)); pointer-events: none; }
+.route-map svg { display: block; -webkit-mask-image: linear-gradient(#000 calc(100% - 110px), transparent); mask-image: linear-gradient(#000 calc(100% - 110px), transparent); }
 .map-land { fill: var(--land); }
 .map-route { fill: none; stroke: var(--routes); stroke-width: 1.3; stroke-linecap: round; }
 .map-route.hot { stroke: var(--accent); stroke-width: 2.8; }
@@ -174,12 +181,12 @@ body { margin: 0; background: var(--bg); }
 
 /* ---------- boarding pass ---------- */
 .pass {
-  display: block; position: relative; width: 100%; padding: 0; border: 0; border-radius: 24px; overflow: hidden;
-  background: var(--panel); text-align: left; font-size: 14px;
+  display: block; position: relative; width: 100%; padding: 0; border: 0; border-radius: 24px; overflow: hidden; isolation: isolate;
+  --p-bg: var(--panel); background: none; text-align: left; font-size: 14px;
   --p-muted: var(--muted); --p-line: var(--perf); --p-accent: var(--accent); --p-rest: var(--routes);
 }
 .pass-solid {
-  background: var(--pass); color: var(--pass-ink);
+  --p-bg: var(--pass); color: var(--pass-ink);
   --p-muted: var(--pass-muted); --p-line: var(--pass-line); --p-accent: var(--pass-accent); --p-rest: var(--pass-rest);
 }
 .app-root .pass-solid { color: var(--pass-ink); }
@@ -198,11 +205,14 @@ body { margin: 0; background: var(--bg); }
 .arc-rest { stroke: var(--p-rest); stroke-width: 2; stroke-dasharray: 1 6; stroke-linecap: round; }
 .arc-a, .arc-plane { fill: var(--p-accent); }
 .arc-b { fill: var(--p-rest); }
-.pass-perf { display: block; position: relative; height: 20px; }
+.pass-perf { display: block; position: relative; z-index: -1; height: 20px; box-shadow: 0 0 0 2000px var(--p-bg); }
 .pass-perf::before { content: ""; position: absolute; left: 20px; right: 20px; top: 9px; border-top: 2px dashed var(--p-line); }
+/* paints the pass itself, leaving two real notches so the sky shows through */
 .pass-perf::after {
-  content: ""; position: absolute; inset: 0 -10px;
-  background: radial-gradient(circle 10px at 10px 10px, var(--bg) 97%, transparent) , radial-gradient(circle 10px at calc(100% - 10px) 10px, var(--bg) 97%, transparent);
+  content: ""; position: absolute; z-index: -1; inset: -2px 0;
+  background:
+    radial-gradient(circle 10px at 0 50%, transparent 95%, var(--p-bg)) left / 50.5% 100% no-repeat,
+    radial-gradient(circle 10px at 100% 50%, transparent 95%, var(--p-bg)) right / 50.5% 100% no-repeat;
 }
 .pass-facts { display: flex; justify-content: space-between; gap: 12px; padding: 0 20px 12px; }
 .pass-fact { display: flex; flex-direction: column; }

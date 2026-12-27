@@ -805,7 +805,7 @@ export default function AtmosTracker({
   // The page behind the app follows the theme too, including the phone's status bar.
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "light" ? "#eef1f5" : "#0a1830");
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "light" ? "#bcd6ee" : "#08142a");
   }, [theme]);
 
   // Default to only the current year expanded — once, the first time data is available.

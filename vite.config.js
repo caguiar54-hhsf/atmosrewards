@@ -8,7 +8,7 @@ export default defineConfig({
     VitePWA({
       registerType: "autoUpdate",
       includeAssets: ["icon.svg", "icon-180.png"],
-      workbox: { globPatterns: ["**/*.{js,css,html}", "**/*-latin-wght-normal-*.woff2"] },
+      workbox: { globPatterns: ["**/*.{js,css,html}", "**/*-latin-wght-normal-*.woff2", "**/{stars,clouds}-*.svg"] },
       manifest: {
         name: "Atmos Tracker",
         short_name: "Atmos Tracker",

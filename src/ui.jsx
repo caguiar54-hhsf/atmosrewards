@@ -43,7 +43,6 @@ export function RouteMap({ legs, highlight = legs, height, pad, label }) {
           </text>
         ))}
       </svg>
-      <div className="map-fade" />
     </div>
   );
 }
