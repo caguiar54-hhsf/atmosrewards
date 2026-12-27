@@ -61,7 +61,7 @@ export function FlightArc() {
 }
 
 // A trip as a boarding pass. `solid` is the inverted, highlighted version.
-export function BoardingPass({ title, dates, from, to, facts, codes, solid, onClick, tag }) {
+export function BoardingPass({ title, dates, from, to, facts, codes, seats = [], solid, onClick, tag }) {
   const Tag = onClick ? "button" : "div";
   return (
     <Tag className={`pass ${solid ? "pass-solid" : ""}`} onClick={onClick}>
@@ -104,6 +104,21 @@ export function BoardingPass({ title, dates, from, to, facts, codes, solid, onCl
               <span className="pass-fact-value">{codes.ticket}</span>
             </span>
           )}
+        </span>
+      )}
+      {seats.some((s) => s.seat) && (
+        <span className="pass-seats">
+          <span className="pass-fact-label">{seats.length === 1 ? "Seat" : "Seats"}</span>
+          <span className="pass-seat-list">
+            {seats.map((s) => (
+              <span className="pass-fact" key={s.key}>
+                <span className="pass-fact-value">{s.seat || "\u2013"}</span>
+                <span className="pass-fact-label">
+                  {s.from}-{s.to}
+                </span>
+              </span>
+            ))}
+          </span>
         </span>
       )}
     </Tag>

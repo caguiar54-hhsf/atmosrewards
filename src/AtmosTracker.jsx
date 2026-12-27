@@ -467,7 +467,7 @@ const legsOf = (items) =>
   items
     .map((t) => ({ t, r: getRoute(t) }))
     .filter(({ r }) => r)
-    .map(({ t, r }) => ({ from: r.origin, to: r.dest, date: t.date, id: t.id }));
+    .map(({ t, r }) => ({ from: r.origin, to: r.dest, date: t.date, id: t.id, seat: t.seat }));
 
 // Legs flown on the same day may have been saved in any order, so put each one after the leg
 // that landed where it takes off.
@@ -1586,6 +1586,7 @@ function buildYearMonthGroups(source) {
   const heldThrough = heldFromLastYear ? yearNow : yearNow + 1;
 
   const codesFor = (trip) => ({ confirmation: trip.confirmationCode, ticket: trip.ticketNumber });
+  const seatsFor = (v) => v.legs.map((l) => ({ key: l.id, from: l.from, to: l.to, seat: l.seat }));
   const passFor = (v, extra = {}) => (
     <BoardingPass
       key={v.trip.id}
@@ -1599,6 +1600,7 @@ function buildYearMonthGroups(source) {
         { label: "Flights", value: String(v.legs.length) },
       ]}
       codes={codesFor(v.trip)}
+      seats={seatsFor(v)}
       onClick={() => openTrip(v.trip.id)}
       {...extra}
     />
@@ -2142,6 +2144,7 @@ function buildYearMonthGroups(source) {
         <BoardingPass
           solid
           codes={codesFor(openTripView.trip)}
+          seats={seatsFor(openTripView)}
           from={openTripView.from}
           to={openTripView.to}
           facts={[
