@@ -126,18 +126,46 @@ export const METHODS = {
 };
 export const validMethod = (m) => (METHODS[m] ? m : "distance");
 
-// Miles between two airports as Alaska counts them: from a flight already logged on the route
-// when its points were plainly the distance, and otherwise from the map.
-export function routeMiles(origin, destination, transactions) {
-  const map = Math.round(airportDistance(origin, destination) * EARTH_MILES);
-  const logged = transactions.find(
-    (t) =>
-      t.flightPoints > 0 &&
-      ((t.origin === origin && t.destination === destination) || (t.origin === destination && t.destination === origin)) &&
-      (map ? Math.abs(t.flightPoints - map) <= Math.max(6, map * 0.03) : t.flightPoints !== 500)
-  );
-  return logged ? logged.flightPoints : map;
+// ---------- route miles ----------
+// The saved list of how far Alaska says each route is: { "HNL-ITO": { miles, from } }, the same
+// both ways. `from` is "you" for a number typed into the list, "flown" or "booked" for one read
+// off a logged flight. A typed number always wins, then the latest flown flight.
+export const routeId = (a, b) => [a, b].sort().join("-");
+export const mapMiles = (a, b) => Math.round(airportDistance(a, b) * EARTH_MILES);
+
+// The miles a logged flight shows, or 0 when its points were something else (the old 500
+// minimum, a fare bonus, another way of earning).
+function loggedMiles(t) {
+  const n = t.miles || (t.sign === "redeem" ? t.statusPoints : t.flightPoints) || 0;
+  const map = mapMiles(t.origin, t.destination);
+  if (!map) return n === 500 || t.sign === "redeem" ? 0 : n;
+  return Math.abs(n - map) <= Math.max(6, map * 0.03) ? n : 0;
 }
+
+// Adds what the logged flights show to the saved list. Returns the same object when nothing is
+// new. A route stays in the list even after its flights are deleted.
+export function learnRoutes(saved, transactions) {
+  const best = {};
+  for (const t of transactions) {
+    if (!t.origin || !t.destination || t.origin === t.destination || !t.date) continue;
+    const miles = loggedMiles(t);
+    if (!miles) continue;
+    const id = routeId(t.origin, t.destination);
+    const rank = `${t.planned ? 0 : 1}${t.date}`;
+    if (!best[id] || rank > best[id].rank) best[id] = { rank, miles, from: t.planned ? "booked" : "flown" };
+  }
+  let next = saved;
+  for (const [id, { miles, from }] of Object.entries(best)) {
+    const had = saved[id];
+    if (had && (had.from === "you" || (had.miles === miles && had.from === from))) continue;
+    if (next === saved) next = { ...saved };
+    next[id] = { miles, from };
+  }
+  return next;
+}
+
+export const routeMiles = (origin, destination, routes) =>
+  routes[routeId(origin, destination)]?.miles || mapMiles(origin, destination);
 
 // Base points for one flight on or after January 1, 2027. Status points are the same number,
 // and an award flight earns only those.
@@ -150,31 +178,31 @@ export function basePoints(method, { miles, dollars = 0, award = false, pointsUs
 const datedFlights = (transactions) => transactions.filter((t) => t.origin && t.destination && t.date);
 
 // What each flight is worth under a method, sharing a trip's cost evenly over its flights.
-export function flightValue(method, t, transactions, trips) {
+export function flightValue(method, t, transactions, trips, routes) {
   const legs = t.tripId ? datedFlights(transactions).filter((x) => x.tripId === t.tripId && x.sign === t.sign) : [t];
   const award = t.sign === "redeem";
   const trip = trips.find((x) => x.id === t.tripId);
   const used = award ? legs.reduce((s, x) => s + (x.redeemPoints || 0), 0) : 0;
   return basePoints(method, {
-    miles: t.miles || routeMiles(t.origin, t.destination, transactions),
+    miles: t.miles || routeMiles(t.origin, t.destination, routes),
     dollars: (trip?.costCash || 0) / legs.length,
     award,
     pointsUsed: used / legs.length,
   });
 }
 
-export const compareMethods = (flights, transactions, trips) =>
+export const compareMethods = (flights, transactions, trips, routes) =>
   Object.fromEntries(
-    Object.keys(METHODS).map((m) => [m, flights.reduce((s, t) => s + flightValue(m, t, transactions, trips), 0)])
+    Object.keys(METHODS).map((m) => [m, flights.reduce((s, t) => s + flightValue(m, t, transactions, trips, routes), 0)])
   );
 
 // Booked flights the choice applies to, with their points worked out again.
 export const bookedFlights = (transactions) => datedFlights(transactions).filter((t) => t.planned && t.date >= CHOICE_START);
-export function repriceBooked(method, from, transactions, trips) {
+export function repriceBooked(method, from, transactions, trips, routes) {
   const booked = new Set(bookedFlights(transactions).map((t) => t.id));
   return transactions.map((t) => {
     if (!booked.has(t.id)) return t;
-    const base = flightValue(method, t, transactions, trips);
+    const base = flightValue(method, t, transactions, trips, routes);
     if (t.sign === "redeem") return { ...t, statusPoints: base };
     const bonus = t.flightPoints > 0 ? ((t.bonusPoints || 0) - Math.max(0, (t.statusPoints || 0) - t.flightPoints)) / t.flightPoints : 0;
     // Keep the exact miles, so switching back to distance gives the same points as before.

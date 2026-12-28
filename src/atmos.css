@@ -592,3 +592,9 @@ body { margin: 0; background: var(--bg); }
 .plan-row > span { display: flex; flex-direction: column; }
 .plan-row > span:last-child { align-items: flex-end; flex-shrink: 0; }
 .app-root .plan-row small { margin: 0; }
+
+/* ---------- route miles ---------- */
+.app-root .route-miles label { min-height: 64px; padding: 8px 0; }
+.app-root .route-miles label > span { flex: 1; min-width: 0; }
+.route-miles small { display: block; margin-top: 2px; font-size: 13px; color: var(--muted); }
+.app-root .route-miles input:not([type="checkbox"]) { flex: 0 0 74px; font-family: var(--figures); font-weight: 600; font-size: 21px; }

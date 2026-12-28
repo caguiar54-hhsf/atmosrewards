@@ -1,16 +1,17 @@
 import React, { useMemo, useState } from "react";
 import { Check, ExternalLink } from "lucide-react";
-import { bookedFlights, CHOICE_URL, compareMethods, METHODS, milestonesFor, RULES_URL, TIER_PERKS, TIERS } from "./atmosRules";
+import { cityOf } from "./airports";
+import { bookedFlights, CHOICE_URL, compareMethods, mapMiles, METHODS, milestonesFor, routeId, RULES_URL, TIER_PERKS, TIERS } from "./atmosRules";
 
-export function EarnMethod({ method, transactions, trips, yearNow, onSave }) {
+export function EarnMethod({ method, transactions, trips, routes, yearNow, onSave }) {
   const [pick, setPick] = useState(method);
   const booked = useMemo(() => bookedFlights(transactions), [transactions]);
   const lastYear = useMemo(() => {
     const y = String(yearNow);
     return transactions.filter((t) => t.origin && t.destination && !t.planned && t.date?.startsWith(y));
   }, [transactions, yearNow]);
-  const ahead = useMemo(() => compareMethods(booked, transactions, trips), [booked]);
-  const past = useMemo(() => compareMethods(lastYear, transactions, trips), [lastYear]);
+  const ahead = useMemo(() => compareMethods(booked, transactions, trips, routes), [booked]);
+  const past = useMemo(() => compareMethods(lastYear, transactions, trips, routes), [lastYear]);
   const basis = booked.length ? ahead : past;
   const best = booked.length || lastYear.length ? Object.keys(METHODS).reduce((a, b) => (basis[b] > basis[a] ? b : a)) : null;
 
@@ -143,6 +144,74 @@ export function Milestones({ year: thisYear, status: thisStatus, showNext }) {
           </ul>
         </div>
       ))}
+    </div>
+  );
+}
+
+const SOURCE = { you: "You set this", flown: "From your flights", booked: "From a booked flight" };
+
+export function RouteList({ routes, transactions, onSet }) {
+  const [draft, setDraft] = useState({});
+  const list = useMemo(() => {
+    const flights = {};
+    for (const t of transactions) {
+      if (!t.origin || !t.destination || t.origin === t.destination) continue;
+      const id = routeId(t.origin, t.destination);
+      flights[id] = (flights[id] || 0) + 1;
+    }
+    return [...new Set([...Object.keys(flights), ...Object.keys(routes)])]
+      .map((id) => {
+        const [a, b] = id.split("-");
+        return { id, a, b, count: flights[id] || 0, map: mapMiles(a, b) };
+      })
+      .sort((x, y) => y.count - x.count || (x.id < y.id ? -1 : 1));
+  }, [transactions, routes]);
+
+  // Clearing the box goes back to what the flights show.
+  const commit = (id, shown) => {
+    if (!(id in draft)) return;
+    const typed = Math.round(Number(draft[id]) || 0);
+    setDraft(({ [id]: _, ...rest }) => rest);
+    if (typed !== shown) onSet(id, typed > 0 ? typed : null);
+  };
+
+  return (
+    <div className="program">
+      <p className="hint">
+        The miles Alaska counts for each route, the same in both directions. New flights fill these in for you, and the list
+        updates itself as you log more.
+      </p>
+      {list.length === 0 && <p className="empty">Your routes show up here once you log a flight.</p>}
+      {list.length > 0 && (
+        <div className="form-list route-miles">
+          {list.map(({ id, a, b, count, map }) => {
+            const saved = routes[id];
+            const shown = saved?.miles || map;
+            return (
+              <label key={id}>
+                <span>
+                  {cityOf(a)} and {cityOf(b)}
+                  <small>
+                    {a}-{b}, {count === 1 ? "1 flight" : `${count} flights`}. {saved ? SOURCE[saved.from] : "Measured on a map"}
+                  </small>
+                </span>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min="0"
+                  aria-label={`Miles, ${a} to ${b}`}
+                  value={draft[id] ?? (shown || "")}
+                  onChange={(e) => setDraft({ ...draft, [id]: e.target.value })}
+                  onBlur={() => commit(id, shown)}
+                  onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                  placeholder="Miles"
+                />
+              </label>
+            );
+          })}
+        </div>
+      )}
+      <p className="hint">To correct one, type over it. Clear it to go back to the number from your flights.</p>
     </div>
   );
 }

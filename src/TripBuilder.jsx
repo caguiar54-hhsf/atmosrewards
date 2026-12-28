@@ -2,7 +2,7 @@ import React, { useMemo, useRef, useState } from "react";
 import { ArrowRight, ChevronRight, ClipboardPaste, Plus, Repeat, Trash2, X } from "lucide-react";
 import { FlightArc, Modal } from "./ui";
 import { airportDistance } from "./geo";
-import { basePoints, CHOICE_START, routeMiles, TIERS } from "./atmosRules";
+import { basePoints, CHOICE_START, routeId, routeMiles, TIERS } from "./atmosRules";
 import { autoDescription, cityOf, searchAirports } from "./airports";
 import { parseTripEmail } from "./tripEmail";
 
@@ -17,7 +17,7 @@ const shortDate = (iso) =>
 
 // Works out what a flight will probably earn from the ones already logged. Flights in 2027 and
 // later follow the way you chose to earn; `cost` is each flight's share of what the trip cost.
-function makeEstimator(transactions, tierName, method, cost, today) {
+export function makeEstimator(transactions, tierName, method, cost, today, routes) {
   const flights = transactions
     .filter((t) => t.sign !== "redeem" && t.origin && t.destination && t.flightPoints > 0 && t.date)
     .sort((a, b) => (a.date < b.date ? 1 : -1));
@@ -33,12 +33,13 @@ function makeEstimator(transactions, tierName, method, cost, today) {
   const tierBonus = tierName ? TIER_BONUS[tierName] : fromLatest;
 
   return ({ origin, destination, fareClass, distance, date }) => {
+    // A distance you've saved for the route beats the one in the email, which can be a few miles off.
+    const miles = routes[routeId(origin, destination)]?.miles || distance || routeMiles(origin, destination, routes);
     if ((date || today) >= CHOICE_START) {
-      const base = basePoints(method, { miles: distance || routeMiles(origin, destination, transactions), ...cost });
+      const base = basePoints(method, { miles, ...cost });
       return { fp: base, bp: Math.round(base * tierBonus), sp: base };
     }
     const last = flown.find((t) => t.date < CHOICE_START && sameRoute(t, origin, destination));
-    const miles = distance || routeMiles(origin, destination, transactions);
     const fp = last ? last.flightPoints : miles ? Math.max(MIN_FLIGHT_POINTS, miles) : 0;
     const sameFare = fareClass && flown.find((t) => t.fareClass === fareClass && t.statusPoints > 0);
     const statusRatio = sameFare ? Math.max(1, ratio(sameFare)) : 1;
@@ -69,7 +70,7 @@ function homeAirport(trips, transactions) {
 let nextKey = 1;
 const makeLeg = (leg) => ({ key: nextKey++, date: "", flightNumber: "", fareClass: "", seat: "", distance: 0, points: null, ...leg });
 
-export default function TripBuilder({ initialTripId, trips, transactions, today, method, onSave, onClose, onOther }) {
+export default function TripBuilder({ initialTripId, trips, transactions, today, method, routes, onSave, onClose, onOther }) {
   const [tripId, setTripId] = useState(initialTripId); // "new", "" for none, or a trip's id
   const [name, setName] = useState("");
   const [legs, setLegs] = useState([]);
@@ -110,9 +111,10 @@ export default function TripBuilder({ initialTripId, trips, transactions, today,
       tier,
       method,
       { award: byPoints, dollars: Number(paid ?? trip?.costCash ?? 0) * share || 0, pointsUsed: Number(pointsUsed) * share || 0 },
-      today
+      today,
+      routes
     );
-  }, [transactions, tier, method, byPoints, paid, pointsUsed, legs.length, tripId, trip]);
+  }, [transactions, tier, method, routes, byPoints, paid, pointsUsed, legs.length, tripId, trip]);
   const pointsOf = (leg) => leg.points || estimate(leg);
 
   const patchLeg = (key, patch) => {

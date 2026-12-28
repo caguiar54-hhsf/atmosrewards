@@ -26,7 +26,7 @@ export function defaultGoal(heldTier, total) {
 
 // Paid trips from the last two years, averaged by the farthest place each one went, and valued
 // under the current earning rules.
-function pastDestinations(year, method, transactions, trips) {
+function pastDestinations(year, method, transactions, trips, routes) {
   const groups = new Map();
   for (const trip of trips) {
     const legs = transactions
@@ -38,7 +38,7 @@ function pastDestinations(year, method, transactions, trips) {
     const g = groups.get(far) || { code: far, trips: 0, cost: 0, status: 0 };
     g.trips++;
     g.cost += trip.costCash;
-    g.status += legs.reduce((s, t) => s + flightValue(method, t, transactions, trips), 0);
+    g.status += legs.reduce((s, t) => s + flightValue(method, t, transactions, trips, routes), 0);
     groups.set(far, g);
   }
   return [...groups.values()]
@@ -57,7 +57,7 @@ export function PlanBar({ earned, booked, goal }) {
   );
 }
 
-export function StatusPlanner({ year, today, heldTier, method, transactions, trips }) {
+export function StatusPlanner({ year, today, heldTier, method, transactions, trips, routes }) {
   const { earned, booked, flights } = useMemo(() => planProgress(year, transactions), [year, transactions]);
   const total = earned + booked;
   const [goalName, setGoalName] = useState(() => defaultGoal(heldTier, total).name);
@@ -67,7 +67,7 @@ export function StatusPlanner({ year, today, heldTier, method, transactions, tri
   const [back, setBack] = useState(true);
   const [price, setPrice] = useState("");
   const [showAll, setShowAll] = useState(false);
-  const past = useMemo(() => pastDestinations(year, method, transactions, trips), [year, method, transactions, trips]);
+  const past = useMemo(() => pastDestinations(year, method, transactions, trips, routes), [year, method, transactions, trips, routes]);
 
   const month = today.startsWith(String(year)) ? Number(today.slice(5, 7)) : 1;
   const monthly = Math.ceil(left / (13 - month));
@@ -75,7 +75,7 @@ export function StatusPlanner({ year, today, heldTier, method, transactions, tri
   const typed = route.toUpperCase().split(/[^A-Z]+/).filter(Boolean);
   const codes = typed.filter((c) => c.length === 3);
   const stops = back ? [...codes, ...codes.slice(0, -1).reverse()] : codes;
-  const legs = stops.slice(1).map((to, i) => ({ from: stops[i], to, miles: routeMiles(stops[i], to, transactions) }));
+  const legs = stops.slice(1).map((to, i) => ({ from: stops[i], to, miles: routeMiles(stops[i], to, routes) }));
   const cost = Math.max(0, Number(price) || 0);
   const unknown = method === "distance" ? legs.find((l) => !l.miles) : null;
   const ready = typed.length > 1 && typed.length === codes.length && !unknown;

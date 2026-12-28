@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { ArrowLeft, ChevronRight, Plus, Trash2, X, Award, Loader2, Sparkles, Upload, Check, Pencil, ChevronDown, Menu, LogOut, User, Camera, KeyRound, Plane, Search, Download, Star, MapPin, Briefcase, CreditCard, Sun, Moon, Route } from "lucide-react";
+import { ArrowLeft, ChevronRight, Plus, Trash2, X, Award, Loader2, Sparkles, Upload, Check, Pencil, ChevronDown, Menu, LogOut, User, Camera, KeyRound, Plane, Search, Download, Star, MapPin, Briefcase, CreditCard, Sun, Moon, Route, Ruler } from "lucide-react";
 import { BoardingPass, FlightArc, Modal, RouteMap, TierGauge, Trend } from "./ui";
 import { AIRPORTS, autoDescription, searchAirports } from "./airports";
-import TripBuilder from "./TripBuilder";
+import TripBuilder, { makeEstimator } from "./TripBuilder";
 import { airportDistance } from "./geo";
-import { METHODS, milestonesFor, repriceBooked, statusEnds, TIERS, validMethod } from "./atmosRules";
-import { EarnMethod, Milestones, TierBenefits } from "./Program";
+import { learnRoutes, METHODS, milestonesFor, repriceBooked, routeId, routeMiles, statusEnds, TIERS, validMethod } from "./atmosRules";
+import { EarnMethod, Milestones, RouteList, TierBenefits } from "./Program";
 import { defaultGoal, PlanBar, planProgress, StatusPlanner } from "./Planner";
 
 // ---------- Atmos Rewards (the rules themselves are in atmosRules.js) ----------
@@ -601,6 +601,14 @@ async function saveEarnMethod(m) {
     /* best effort */
   }
 }
+const loadRoutes = () => readJSON("atmos-route-miles", {});
+async function saveRoutes(routes) {
+  try {
+    await window.storage.set("atmos-route-miles", JSON.stringify(routes), false);
+  } catch {
+    /* best effort */
+  }
+}
 const loadTrips = () => readJSON("atmos-trips", []);
 async function saveTrips(trips) {
   try {
@@ -658,6 +666,7 @@ export default function AtmosTracker({
   const [goals, setGoals] = useState([]);
   const [openingBalance, setOpeningBalance] = useState(null);
   const [lifetimeStart, setLifetimeStart] = useState(null);
+  const [routes, setRoutes] = useState({}); // miles for every route flown, see learnRoutes
   const [earnMethod, setEarnMethod] = useState("distance"); // how flights earn from 2027 on
   const [trips, setTrips] = useState([]);
   const [credits, setCredits] = useState([]);
@@ -698,7 +707,7 @@ export default function AtmosTracker({
   const loadAll = async () => {
     setLoadError(false);
     try {
-      const [tx, g, ob, ls, tr, ds, li, le, cr, th, em] = await Promise.all([
+      const [tx, g, ob, ls, tr, ds, li, le, cr, th, em, rm] = await Promise.all([
         loadTx(),
         loadGoals(),
         loadOpeningBalance(),
@@ -710,6 +719,7 @@ export default function AtmosTracker({
         loadCredits(),
         loadTimestamp("atmos-theme"),
         loadEarnMethod(),
+        loadRoutes(),
       ]);
       const { migrated, changed } = migrateFlightFields(tx);
       setTransactions(migrated);
@@ -718,6 +728,9 @@ export default function AtmosTracker({
       setOpeningBalance(ob);
       setLifetimeStart(ls);
       setEarnMethod(em);
+      const learned = learnRoutes(rm, migrated);
+      setRoutes(learned);
+      if (learned !== rm) saveRoutes(learned);
       setTrips(tr);
       setDismissedSuggestions(ds);
       setLastImportAt(li);
@@ -798,18 +811,20 @@ export default function AtmosTracker({
         loadDismissedSuggestions(),
         loadCredits(),
         loadEarnMethod(),
+        loadRoutes(),
       ]);
     } catch {
       showToast("Couldn't refresh. Check your connection.");
       return;
     }
-    const [tx, g, ob, ls, tr, ds, cr, em] = fresh;
+    const [tx, g, ob, ls, tr, ds, cr, em, rm] = fresh;
     const { migrated: migratedTx } = migrateFlightFields(tx);
     setTransactions(migratedTx);
     setGoals(g);
     setOpeningBalance(ob);
     setLifetimeStart(ls);
     setEarnMethod(em);
+    setRoutes(learnRoutes(rm, migratedTx));
     setTrips(tr);
     setDismissedSuggestions(ds);
     setCredits(cr);
@@ -897,6 +912,17 @@ export default function AtmosTracker({
   const persistTx = (next) => {
     setTransactions(next);
     saveTx(next);
+    persistRoutes(learnRoutes(routes, next));
+  };
+  const persistRoutes = (next) => {
+    if (next === routes) return;
+    setRoutes(next);
+    saveRoutes(next);
+  };
+  const setRoute = (id, miles) => {
+    const { [id]: _, ...rest } = routes;
+    persistRoutes(miles ? { ...rest, [id]: { miles, from: "you" } } : learnRoutes(rest, transactions));
+    showToast(miles ? "Miles saved" : "Back to your flights' miles");
   };
   const deleteTxWithUndo = (tx) => {
     if (lastDeleted?.timeoutId) clearTimeout(lastDeleted.timeoutId);
@@ -924,7 +950,7 @@ export default function AtmosTracker({
   const changeEarnMethod = (next) => {
     setEarnMethod(next);
     saveEarnMethod(next);
-    persistTx(repriceBooked(next, earnMethod, transactions, trips));
+    persistTx(repriceBooked(next, earnMethod, transactions, trips, routes));
     setActiveModal(null);
     showToast(`Now estimating by ${METHODS[next].name.toLowerCase()}`);
   };
@@ -2592,6 +2618,7 @@ function buildYearMonthGroups(source) {
           transactions={transactions}
           today={today}
           method={earnMethod}
+          routes={routes}
           onSave={saveTripForm}
           onClose={() => setBuilding(null)}
           onOther={() => {
@@ -2607,6 +2634,8 @@ function buildYearMonthGroups(source) {
           initial={editingTx || undefined}
           trips={trips}
           existingTransactions={transactions}
+          method={earnMethod}
+          routes={routes}
           onSave={saveEntry}
           onCancel={() => {
             setAdding(false);
@@ -2698,6 +2727,15 @@ function buildYearMonthGroups(source) {
               }}
             >
               <Route size={16} /> How you earn
+            </button>
+            <button
+              className="menu-item"
+              onClick={() => {
+                setActiveModal("routes");
+                setMenuOpen(false);
+              }}
+            >
+              <Ruler size={16} /> Route miles
             </button>
             <button
               className="menu-item"
@@ -2901,6 +2939,12 @@ function buildYearMonthGroups(source) {
         </Modal>
       )}
 
+      {activeModal === "routes" && (
+        <Modal title="Route miles" onClose={() => setActiveModal(null)}>
+          <RouteList routes={routes} transactions={transactions} onSet={setRoute} />
+        </Modal>
+      )}
+
       {activeModal === "planner" && (
         <Modal title="Status planner" onClose={() => setActiveModal(null)}>
           <StatusPlanner
@@ -2910,6 +2954,7 @@ function buildYearMonthGroups(source) {
             method={earnMethod}
             transactions={transactions}
             trips={trips}
+            routes={routes}
           />
         </Modal>
       )}
@@ -2922,7 +2967,7 @@ function buildYearMonthGroups(source) {
 
       {activeModal === "earnMethod" && (
         <Modal title="How you earn" onClose={() => setActiveModal(null)}>
-          <EarnMethod method={earnMethod} transactions={transactions} trips={trips} yearNow={flownYear} onSave={changeEarnMethod} />
+          <EarnMethod method={earnMethod} transactions={transactions} trips={trips} routes={routes} yearNow={flownYear} onSave={changeEarnMethod} />
         </Modal>
       )}
 
@@ -3212,7 +3257,7 @@ function buildYearMonthGroups(source) {
               onClick={() => {
                 downloadTextFile(
                   `atmos-tracker-backup-${todayISO()}.json`,
-                  JSON.stringify({ transactions, goals, openingBalance, lifetimeStart, trips, credits, earnMethod }, null, 2),
+                  JSON.stringify({ transactions, goals, openingBalance, lifetimeStart, trips, credits, earnMethod, routes }, null, 2),
                   "application/json"
                 );
                 const now = new Date().toISOString();
@@ -3863,7 +3908,7 @@ function ActivityRow({ t, expanded, onToggleExpand, onEdit, onDelete, selectMode
   );
 }
 
-function ActivityEditor({ onSave, onCancel, initial, trips = [], existingTransactions = [] }) {
+function ActivityEditor({ onSave, onCancel, initial, trips = [], existingTransactions = [], method, routes }) {
   const [date, setDate] = useState(initial?.date || todayISO());
   const [description, setDescription] = useState(initial?.description || "");
   const [origin, setOrigin] = useState(initial?.origin || "");
@@ -3872,9 +3917,10 @@ function ActivityEditor({ onSave, onCancel, initial, trips = [], existingTransac
   const [fareClass, setFareClass] = useState(initial?.fareClass || "");
   const [seat, setSeat] = useState(initial?.seat || "");
   const [sign, setSign] = useState(initial?.sign || "earn");
-  const [flightPoints, setFlightPoints] = useState(initial?.flightPoints || "");
-  const [bonusPoints, setBonusPoints] = useState((initial?.bonusPoints || 0) + (initial?.nonStatusPoints || 0) || "");
-  const [statusPoints, setStatusPoints] = useState(initial?.statusPoints || "");
+  // null means untouched on a new entry: show what the route usually earns.
+  const [flightPoints, setFlightPoints] = useState(initial ? initial.flightPoints || "" : null);
+  const [bonusPoints, setBonusPoints] = useState(initial ? (initial.bonusPoints || 0) + (initial.nonStatusPoints || 0) || "" : null);
+  const [statusPoints, setStatusPoints] = useState(initial ? initial.statusPoints || "" : null);
   const [redeemPoints, setRedeemPoints] = useState(initial?.redeemPoints || "");
   const [planned, setPlanned] = useState(initial?.planned || false);
   const [notes, setNotes] = useState(initial?.notes || "");
@@ -3897,10 +3943,28 @@ function ActivityEditor({ onSave, onCancel, initial, trips = [], existingTransac
   const [dupWarning, setDupWarning] = useState(false);
   const [needsInfo, setNeedsInfo] = useState(false);
 
-  const fp = Number(flightPoints) || 0;
-  const bp = Number(bonusPoints) || 0;
-  const sp = Number(statusPoints) || 0;
   const rp = Number(redeemPoints) || 0;
+  const isRoute = origin.length === 3 && destination.length === 3 && origin !== destination;
+  const miles = isRoute ? routeMiles(origin, destination, routes) : 0;
+  const guess = isRoute && miles
+    ? makeEstimator(
+        existingTransactions,
+        null,
+        method,
+        { award: sign === "redeem", dollars: Number(tripPaid ?? chosenTrip?.costCash ?? 0) || 0, pointsUsed: rp },
+        todayISO(),
+        routes
+      )({ origin, destination, fareClass, date })
+    : { fp: 0, bp: 0, sp: 0 };
+  // Typing your own flight points carries through to status points, and to the bonus in step.
+  const ownFp = flightPoints === null ? null : Number(flightPoints) || 0;
+  const scale = ownFp !== null && guess.fp ? ownFp / guess.fp : 1;
+  const shownFp = flightPoints ?? (guess.fp || "");
+  const shownBp = bonusPoints ?? (Math.round(guess.bp * scale) || "");
+  const shownSp = statusPoints ?? (Math.round(guess.sp * scale) || "");
+  const fp = Number(shownFp) || 0;
+  const bp = Number(shownBp) || 0;
+  const sp = Number(shownSp) || 0;
   const totalPreview = sign === "earn" ? fp + bp : -rp;
 
   const auto = autoDescription({ origin, destination, flightNumber, fareClass });
@@ -3918,6 +3982,7 @@ function ActivityEditor({ onSave, onCancel, initial, trips = [], existingTransac
     statusPoints: sp,
     redeemPoints: sign === "redeem" ? rp : 0,
     planned,
+    ...(initial?.miles && initial.origin === origin && initial.destination === destination ? { miles: initial.miles } : {}),
     notes: notes.trim(),
     tripId: tripChoice === "none" || tripChoice === "new" ? null : tripChoice,
     ...(tripChoice === "new" ? { __newTripName: newTripName.trim() || "Untitled trip" } : {}),
@@ -4060,17 +4125,24 @@ function ActivityEditor({ onSave, onCancel, initial, trips = [], existingTransac
           </datalist>
         </div>
 
+        {miles > 0 && (
+          <p className="hint">
+            {origin} to {destination} is {miles.toLocaleString()} miles
+            {routes[routeId(origin, destination)] ? ", from your saved routes." : ", measured on a map."}
+            {!initial && [flightPoints, bonusPoints, statusPoints].includes(null) && " Points are filled in for you. Type over any that differ."}
+          </p>
+        )}
         {sign === "earn" ? (
           <div className="points-fields">
-            {numberField("Flight points", flightPoints, setFlightPoints)}
-            {numberField("Bonus points", bonusPoints, setBonusPoints)}
-            {numberField("Status points", statusPoints, setStatusPoints)}
+            {numberField("Flight points", shownFp, setFlightPoints)}
+            {numberField("Bonus points", shownBp, setBonusPoints)}
+            {numberField("Status points", shownSp, setStatusPoints)}
           </div>
         ) : (
           <>
             <div className="points-fields points-fields-two">
               {numberField("Points used", redeemPoints, setRedeemPoints)}
-              {numberField("Status points", statusPoints, setStatusPoints)}
+              {numberField("Status points", shownSp, setStatusPoints)}
             </div>
             <p className="hint">Flights booked with points earn status points only. The points you use are added to the trip's cost for you.</p>
           </>
