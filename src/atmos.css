@@ -240,7 +240,10 @@ body { margin: 0; background: var(--bg); }
 .pass-codes .pass-fact-value { overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 
 .pass-seats { display: block; margin: 0 20px; padding: 10px 0 14px; border-top: 1px solid var(--p-line); }
-.pass-seat-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); gap: 6px 8px; margin-top: 2px; }
+.pass-seats { text-align: center; }
+.pass-seat-list { display: flex; flex-wrap: wrap; justify-content: center; row-gap: 10px; margin-top: 2px; }
+.pass-seat-list .pass-fact { flex: 0 0 calc(100% / var(--cols)); align-items: center; min-width: 0; }
+@media (min-width: 560px) { .pass-seat-list .pass-fact { flex-basis: calc(100% / var(--cols-wide)); } }
 .pass-seat-list .pass-fact-value { font-size: 24px; line-height: 1.25; }
 
 /* ---------- trips ---------- */

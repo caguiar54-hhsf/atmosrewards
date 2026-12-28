@@ -59,6 +59,9 @@ export function FlightArc() {
   );
 }
 
+// Even rows of seats: six flights are one row of six on a wide screen and two rows of three on a phone.
+const seatColumns = (n) => ({ "--cols": n <= 4 ? n : n <= 6 ? 3 : 4, "--cols-wide": n <= 6 ? n : Math.min(6, Math.ceil(n / 2)) });
+
 // A trip as a boarding pass. `solid` is the inverted, highlighted version.
 export function BoardingPass({ title, dates, from, to, facts, codes, seats = [], solid, onClick, tag }) {
   const Tag = onClick ? "button" : "div";
@@ -108,7 +111,7 @@ export function BoardingPass({ title, dates, from, to, facts, codes, seats = [],
       {seats.some((s) => s.seat || s.time) && (
         <span className="pass-seats">
           <span className="pass-fact-label">{seats.some((s) => s.seat) ? (seats.length === 1 ? "Seat" : "Seats") : seats.length === 1 ? "Leaves" : "Departures"}</span>
-          <span className="pass-seat-list">
+          <span className="pass-seat-list" style={seatColumns(seats.length)}>
             {seats.map((s) => (
               <span className="pass-fact" key={s.key}>
                 {seats.some((x) => x.seat) && <span className="pass-fact-value">{s.seat || "\u2013"}</span>}
