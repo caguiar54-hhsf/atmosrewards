@@ -618,3 +618,9 @@ body { margin: 0; background: var(--bg); }
   .time-fields input::-webkit-calendar-picker-indicator { display: none; }
   .time-length { max-width: 62px; }
 }
+
+.planned-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.planned-main { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.planned-seat { flex-shrink: 0; display: flex; flex-direction: column; align-items: center; min-width: 60px; }
+.planned-seat span { font-size: 13px; color: var(--muted); }
+.planned-seat strong { font-family: var(--figures); font-weight: 600; font-size: 46px; line-height: 1.2; }

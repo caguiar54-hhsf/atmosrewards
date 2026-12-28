@@ -1745,8 +1745,10 @@ function buildYearMonthGroups(source) {
         </p>
       )}
       <div className="planned-card">
+        <div className="planned-top">
+        <div className="planned-main">
         <div className="tx-date">{fmtDate(t.date)}</div>
-        <div className="planned-desc">{rowTitle(t)}</div>
+        <div className="planned-desc">{rowTitle(t, false)}</div>
         {timesLine(t) && <div className="planned-times">{timesLine(t)}</div>}
         <div className="planned-est">
           Est.{" "}
@@ -1755,6 +1757,14 @@ function buildYearMonthGroups(source) {
             {total.toLocaleString()} points
           </strong>
           {sp ? `, +${sp.toLocaleString()} status` : null}
+        </div>
+        </div>
+        {t.seat && (
+          <div className="planned-seat">
+            <span>Seat</span>
+            <strong>{t.seat}</strong>
+          </div>
+        )}
         </div>
         {isValidISODate(t.date) && (
           <button
@@ -3809,12 +3819,12 @@ function LifetimeMilesEditor({ lifetimeStart, onSave, onCancel }) {
 // A single activity entry, collapsed by default. Tapping it reveals full detail plus
 // clearly separated Edit/Delete actions — avoids cramped side-by-side icons that are easy
 // to mis-tap, and deleting requires a second confirming tap.
-function rowTitle(t) {
+function rowTitle(t, showSeat = true) {
   const route = getRoute(t);
   if (!route) return t.description;
   return (
     <>
-      {route.origin} to {route.dest} <span className="tx-ident">{[getFlightIdent(t), t.seat && `seat ${t.seat}`].filter(Boolean).join(", ")}</span>
+      {route.origin} to {route.dest} <span className="tx-ident">{[getFlightIdent(t), showSeat && t.seat && `seat ${t.seat}`].filter(Boolean).join(", ")}</span>
     </>
   );
 }
