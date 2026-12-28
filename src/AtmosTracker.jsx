@@ -6,6 +6,7 @@ import TripBuilder from "./TripBuilder";
 import { airportDistance } from "./geo";
 import { METHODS, milestonesFor, repriceBooked, statusEnds, TIERS, validMethod } from "./atmosRules";
 import { EarnMethod, Milestones, TierBenefits } from "./Program";
+import { defaultGoal, PlanBar, planProgress, StatusPlanner } from "./Planner";
 
 // ---------- Atmos Rewards (the rules themselves are in atmosRules.js) ----------
 const MILLION_MILER = 1000000;
@@ -2392,6 +2393,11 @@ function buildYearMonthGroups(source) {
   const passTier = viewYear === yearNow ? heldTier : tierInfo.current;
   const passYear = viewYear === yearNow ? held.year : viewYear;
   const passEnded = viewYear !== "all" && `${passYear + 2}-01-31` < today;
+  // In December the plan is already about next year, since this year's points are nearly done.
+  const planYear = monthNow === 11 ? yearNow + 1 : yearNow;
+  const plan = planProgress(planYear, transactions);
+  const planGoal = defaultGoal(heldTier, plan.earned + plan.booked);
+  const planLeft = Math.max(0, planGoal.threshold - plan.earned - plan.booked);
   const milestoneYear = viewYear === "all" ? yearNow : viewYear;
   const nextMilestone = milestonesFor(milestoneYear).find((m) => statusForViewYear < m.at);
   const statusScreen = (
@@ -2430,6 +2436,24 @@ function buildYearMonthGroups(source) {
               About {flightsToNextTier.toLocaleString()} more flight{flightsToNextTier === 1 ? "" : "s"} to{" "}
               {tierInfo.next.name} at your average of {avgStatusPerFlightThisYear.toLocaleString()} each.
             </p>
+          )}
+          {viewYear >= yearNow && (
+            <button className="card" onClick={() => setActiveModal("planner")}>
+              <span className="card-head">
+                <span>
+                  {heldTier?.name === planGoal.name ? "Keep" : "Reach"} {planGoal.name}
+                </span>
+                <span className="link-text">
+                  Plan it <ChevronRight size={16} />
+                </span>
+              </span>
+              <span className="figure-row">
+                <strong className="num">{planLeft.toLocaleString()}</strong>
+                <span className="muted">to go in {planYear}</span>
+              </span>
+              <PlanBar earned={plan.earned} booked={plan.booked} goal={planGoal.threshold} />
+              {plan.booked > 0 && <span className="muted">{plan.booked.toLocaleString()} already booked</span>}
+            </button>
           )}
           <button className="card" onClick={() => setActiveModal("tierBenefits")}>
             <span className="card-head">
@@ -2874,6 +2898,19 @@ function buildYearMonthGroups(source) {
               </div>
             )}
           </TierBenefits>
+        </Modal>
+      )}
+
+      {activeModal === "planner" && (
+        <Modal title="Status planner" onClose={() => setActiveModal(null)}>
+          <StatusPlanner
+            year={planYear}
+            today={today}
+            heldTier={heldTier}
+            method={earnMethod}
+            transactions={transactions}
+            trips={trips}
+          />
         </Modal>
       )}
 
