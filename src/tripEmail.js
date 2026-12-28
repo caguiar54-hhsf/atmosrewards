@@ -38,14 +38,17 @@ export function resolveDate(weekday, month, day, year, today) {
   return best ? iso(best.getFullYear(), m, d) : "";
 }
 
+const clock = (h, m, half) =>
+  h ? `${String((Number(h) % 12) + (half.toLowerCase() === "p" ? 12 : 0)).padStart(2, "0")}:${m}` : "";
 const money = (s) => Number(s.replace(/,/g, ""));
 const unique = (list) => Array.from(new Set(list));
 
 export function parseTripEmail(raw, today) {
   const text = (raw || "").replace(/[\u00a0\u200b\u200c\ufeff]/g, " ").replace(/\s+/g, " ");
 
+  // Airport, date, and the time under it when there is one: "Hilo (ITO) Tue, Jan 5 8:29 am"
   const stopRe =
-    /\(([A-Z]{3})\)\W*(?:(Sun|Mon|Tue|Wed|Thu|Fri|Sat)[a-z]*\W+)?(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.? (\d{1,2})\b(?:,? (20\d{2})\b)?/g;
+    /\(([A-Z]{3})\)\W*(?:(Sun|Mon|Tue|Wed|Thu|Fri|Sat)[a-z]*\W+)?(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.? (\d{1,2})\b(?:,? (20\d{2})\b)?(?:\W{1,4}(\d{1,2}):(\d{2}) ?([apAP])\.?[mM]\b)?/g;
   const stops = Array.from(text.matchAll(stopRe));
   const flightRe = new RegExp(`\\b(${Object.keys(AIRLINE_CODES).join("|")})(?: airlines)?(?: flight)? #?(\\d{1,4})\\b`, "gi");
 
@@ -63,6 +66,8 @@ export function parseTripEmail(raw, today) {
       date: resolveDate(a[2], a[3], a[4], a[5], today),
       flightNumber: flight ? `${AIRLINE_CODES[flight[1].toLowerCase()]}${Number(flight[2])}` : "",
       fareClass: fare ? fare[1] : "",
+      departs: clock(a[6], a[7], a[8]),
+      arrives: clock(b[6], b[7], b[8]),
       distance: distance ? money(distance[1]) : 0,
     });
     from = b.index + b[0].length;
@@ -104,5 +109,6 @@ export function parseTripEmail(raw, today) {
     points: points ? money(points[1]) : null,
     tier: tier ? tier[1] : null,
     hasSeats: !!seats,
+    hasTimes: legs.every((l) => l.departs && l.arrives),
   };
 }

@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from "react";
 import { ArrowRight, ChevronRight, ClipboardPaste, Plus, Repeat, Trash2, X } from "lucide-react";
 import { FlightArc, Modal } from "./ui";
+import { flightTimes, fmtLength, timesLine } from "./times";
 import { airportDistance } from "./geo";
 import { basePoints, CHOICE_START, routeId, routeMiles, TIERS } from "./atmosRules";
 import { autoDescription, cityOf, searchAirports } from "./airports";
@@ -68,7 +69,7 @@ function homeAirport(trips, transactions) {
 }
 
 let nextKey = 1;
-const makeLeg = (leg) => ({ key: nextKey++, date: "", flightNumber: "", fareClass: "", seat: "", distance: 0, points: null, ...leg });
+const makeLeg = (leg) => ({ key: nextKey++, date: "", flightNumber: "", fareClass: "", seat: "", departs: "", arrives: "", distance: 0, points: null, ...leg });
 
 export default function TripBuilder({ initialTripId, trips, transactions, today, method, routes, onSave, onClose, onOther }) {
   const [tripId, setTripId] = useState(initialTripId); // "new", "" for none, or a trip's id
@@ -239,6 +240,7 @@ export default function TripBuilder({ initialTripId, trips, transactions, today,
 
     let changed = 0;
     let seatsAdded = false;
+    let timesAdded = false;
     const next = [];
     found.legs.forEach((l) => {
       const saved = pairs.get(l);
@@ -251,7 +253,10 @@ export default function TripBuilder({ initialTripId, trips, transactions, today,
       const moved = saved.origin !== l.origin || saved.destination !== l.destination;
       const differs = moved || saved.date !== l.date || (l.flightNumber && saved.flightNumber !== l.flightNumber);
       const seatMoved = !!l.seat && !!saved.seat && saved.seat !== l.seat;
-      if (differs || seatMoved) changed++;
+      const timeMoved =
+        (!!l.departs && !!saved.departs && saved.departs !== l.departs) || (!!l.arrives && !!saved.arrives && saved.arrives !== l.arrives);
+      if ((l.departs && !saved.departs) || (l.arrives && !saved.arrives)) timesAdded = true;
+      if (differs || seatMoved || timeMoved) changed++;
       if (l.seat && !saved.seat) seatsAdded = true;
       next.push(
         makeLeg({
@@ -259,7 +264,9 @@ export default function TripBuilder({ initialTripId, trips, transactions, today,
           id: saved.id,
           fareClass: l.fareClass || saved.fareClass || "",
           seat: l.seat || saved.seat || "",
-          tag: differs ? `Was ${saved.origin} to ${saved.destination}${saved.date !== l.date ? `, ${shortDate(saved.date)}` : ""}` : seatMoved ? `Seat was ${saved.seat}` : "",
+          departs: l.departs || saved.departs || "",
+          arrives: l.arrives || saved.arrives || "",
+          tag: differs ? `Was ${saved.origin} to ${saved.destination}${saved.date !== l.date ? `, ${shortDate(saved.date)}` : ""}` : [timeMoved && `Was ${timesLine(saved)}`, seatMoved && `Seat was ${saved.seat}`].filter(Boolean).join(". "),
           points: moved
             ? null
             : { fp: saved.flightPoints || 0, bp: (saved.bonusPoints || 0) + (saved.nonStatusPoints || 0), sp: saved.statusPoints || 0 },
@@ -278,6 +285,8 @@ export default function TripBuilder({ initialTripId, trips, transactions, today,
             flightNumber: t.flightNumber || "",
             fareClass: t.fareClass || "",
             seat: t.seat || "",
+            departs: t.departs || "",
+            arrives: t.arrives || "",
             tag: "Not in this email",
             points: { fp: t.flightPoints || 0, bp: (t.bonusPoints || 0) + (t.nonStatusPoints || 0), sp: t.statusPoints || 0 },
           })
@@ -305,12 +314,17 @@ export default function TripBuilder({ initialTripId, trips, transactions, today,
       !found.ticket && "a ticket number",
       found.price === null && "a price",
       !found.hasSeats && "a seat for each flight",
+      !found.hasTimes && "times for each flight",
     ].filter(Boolean);
     setNotice(
       (known
         ? changed
           ? `You already have this trip. Saving updates it, and ${changed === 1 ? "1 flight is" : `${changed} flights are`} different from what you had.`
-          : `You already have this trip, and its flights match.${seatsAdded ? " Saving adds your seats." : ""}`
+          : `You already have this trip, and its flights match.${
+              seatsAdded || timesAdded
+                ? ` Saving adds your ${[seatsAdded && "seats", timesAdded && "flight times"].filter(Boolean).join(" and ")}.`
+                : ""
+            }`
         : `Found ${next.length} ${next.length === 1 ? "flight" : "flights"}. Give it a quick check before you save.`) +
         (missing.length ? ` The email didn't show ${missing.join(" or ")}.` : "")
     );
@@ -378,6 +392,8 @@ export default function TripBuilder({ initialTripId, trips, transactions, today,
         flightNumber: l.flightNumber,
         fareClass: l.fareClass,
         seat: l.seat,
+        departs: l.departs,
+        arrives: l.arrives,
         description: autoDescription(l),
         sign: redeem ? "redeem" : "earn",
         flightPoints: redeem ? 0 : p.fp,
@@ -503,6 +519,17 @@ export default function TripBuilder({ initialTripId, trips, transactions, today,
                       autoCorrect="off"
                     />
                   </label>
+                </div>
+                <div className="time-fields">
+                  <label>
+                    <span>Leaves</span>
+                    <input type="time" value={l.departs} onChange={(e) => patchLeg(l.key, { departs: e.target.value })} />
+                  </label>
+                  <label>
+                    <span>Lands</span>
+                    <input type="time" value={l.arrives} onChange={(e) => patchLeg(l.key, { arrives: e.target.value })} />
+                  </label>
+                  {flightTimes(l) && <span className="time-length">{fmtLength(flightTimes(l).minutes)}</span>}
                 </div>
               </div>
             );

@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { ArrowLeft, ChevronRight, Plus, Trash2, X, Award, Loader2, Sparkles, Upload, Check, Pencil, ChevronDown, Menu, LogOut, User, Camera, KeyRound, Plane, Search, Download, Star, MapPin, Briefcase, CreditCard, Sun, Moon, Route, Ruler } from "lucide-react";
 import { BoardingPass, FlightArc, Modal, RouteMap, TierGauge, Trend } from "./ui";
-import { AIRPORTS, autoDescription, searchAirports } from "./airports";
+import { AIRPORTS, autoDescription, cityOf, searchAirports } from "./airports";
 import TripBuilder, { makeEstimator } from "./TripBuilder";
 import { airportDistance } from "./geo";
+import { flightTimes, fmtLength, fmtTime, layover, timesLine } from "./times";
 import { learnRoutes, METHODS, milestonesFor, repriceBooked, routeId, routeMiles, statusEnds, TIERS, validMethod } from "./atmosRules";
 import { EarnMethod, Milestones, RouteList, TierBenefits } from "./Program";
 import { defaultGoal, PlanBar, planProgress, StatusPlanner } from "./Planner";
@@ -161,23 +162,33 @@ function topRouteFromEntries(entries) {
   return best ? { route: best, count: bestCount } : null;
 }
 
-function buildICS(tx) {
-  const dateStr = tx.date.replace(/-/g, "");
-  const endDate = new Date(tx.date + "T00:00:00");
-  endDate.setDate(endDate.getDate() + 1);
-  const endStr = endDate.toISOString().slice(0, 10).replace(/-/g, "");
-  const now = new Date().toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
+function buildICS(tx, trip) {
+  const stamp = (ms) => new Date(ms).toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
+  const text = (v) => v.replace(/[\\;,]/g, "\\$&").replace(/[\r\n]+/g, " ");
+  const times = flightTimes(tx);
+  const day = Date.parse(`${tx.date}T00:00:00Z`);
+  const allDay = (ms) => new Date(ms).toISOString().slice(0, 10).replace(/-/g, "");
+  const title =
+    tx.origin && tx.destination
+      ? `${tx.flightNumber ? `${tx.flightNumber} ` : ""}${tx.origin} to ${tx.destination}`
+      : tx.description || "Flight";
+  const details = [
+    times && `${fmtTime(tx.departs)} to ${fmtTime(tx.arrives)}, local times`,
+    tx.seat && `Seat ${tx.seat}`,
+    trip?.confirmationCode && `Confirmation ${trip.confirmationCode}`,
+    "From Atmos Tracker",
+  ].filter(Boolean);
   return [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
     "PRODID:-//Atmos Tracker//EN",
     "BEGIN:VEVENT",
     `UID:${tx.id}@atmostracker`,
-    `DTSTAMP:${now}`,
-    `DTSTART;VALUE=DATE:${dateStr}`,
-    `DTEND;VALUE=DATE:${endStr}`,
-    `SUMMARY:${(tx.description || "Flight").replace(/[\r\n]+/g, " ")}`,
-    "DESCRIPTION:Upcoming trip logged in Atmos Tracker",
+    `DTSTAMP:${stamp(Date.now())}`,
+    times ? `DTSTART:${stamp(times.leaves)}` : `DTSTART;VALUE=DATE:${allDay(day)}`,
+    times ? `DTEND:${stamp(times.lands)}` : `DTEND;VALUE=DATE:${allDay(day + 86400000)}`,
+    `SUMMARY:${text(title)}`,
+    `DESCRIPTION:${text(details.join(". "))}`,
     "END:VEVENT",
     "END:VCALENDAR",
   ].join("\r\n");
@@ -416,7 +427,7 @@ const legsOf = (items) =>
   items
     .map((t) => ({ t, r: getRoute(t) }))
     .filter(({ r }) => r)
-    .map(({ t, r }) => ({ from: r.origin, to: r.dest, date: t.date, id: t.id, seat: t.seat }));
+    .map(({ t, r }) => ({ from: r.origin, to: r.dest, date: t.date, id: t.id, seat: t.seat, departs: t.departs }));
 
 // Legs flown on the same day may have been saved in any order, so put each one after the leg
 // that landed where it takes off.
@@ -1575,7 +1586,12 @@ function buildYearMonthGroups(source) {
   const flownYear = yearFlightEntries.length >= 6 ? yearNow : yearNow - 1;
 
   const codesFor = (trip) => ({ confirmation: trip.confirmationCode, ticket: trip.ticketNumber });
-  const seatsFor = (v) => v.legs.map((l) => ({ key: l.id, from: l.from, to: l.to, seat: l.seat }));
+  const seatsFor = (v) => v.legs.map((l) => ({ key: l.id, from: l.from, to: l.to, seat: l.seat, time: fmtTime(l.departs) }));
+  // "Next trip, leaves Jan 5 at 8:29 am". Once you're on the way, it moves on to the next flight.
+  const nextTripTag = (v) => {
+    const flight = v.items.find((t) => t.planned && t.departs && t.date >= today);
+    return flight ? `Next flight ${fmtShortDate(flight.date)}, ${fmtTime(flight.departs)}` : "Next trip";
+  };
   const passFor = (v, extra = {}) => (
     <BoardingPass
       key={v.trip.id}
@@ -1717,13 +1733,21 @@ function buildYearMonthGroups(source) {
     );
   };
 
-  const renderPlannedRow = (t) => {
+  const renderPlannedRow = (t, before) => {
     const total = pointsDelta(t);
     const sp = t.statusPoints || 0;
+    const wait = layover(before, t);
     return (
-      <div key={t.id} className="planned-card">
+      <React.Fragment key={t.id}>
+      {wait && (
+        <p className="layover">
+          {fmtLength(wait)} in {cityOf(t.origin)}
+        </p>
+      )}
+      <div className="planned-card">
         <div className="tx-date">{fmtDate(t.date)}</div>
         <div className="planned-desc">{rowTitle(t)}</div>
+        {timesLine(t) && <div className="planned-times">{timesLine(t)}</div>}
         <div className="planned-est">
           Est.{" "}
           <strong className={total >= 0 ? "pos" : "neg"}>
@@ -1735,7 +1759,7 @@ function buildYearMonthGroups(source) {
         {isValidISODate(t.date) && (
           <button
             className="link-btn"
-            onClick={() => downloadTextFile(`trip-${t.date}.ics`, buildICS(t), "text/calendar")}
+            onClick={() => downloadTextFile(`trip-${t.date}.ics`, buildICS(t, trips.find((x) => x.id === t.tripId)), "text/calendar")}
           >
             <Plus size={13} /> Add to calendar
           </button>
@@ -1763,6 +1787,7 @@ function buildYearMonthGroups(source) {
           </button>
         </div>
       </div>
+      </React.Fragment>
     );
   };
 
@@ -1948,7 +1973,7 @@ function buildYearMonthGroups(source) {
         </button>
 
         {featuredTrip ? (
-          passFor(featuredTrip, { solid: true, tag: nextTrip ? "Next trip" : null })
+          passFor(featuredTrip, { solid: true, tag: nextTrip ? nextTripTag(featuredTrip) : null })
         ) : (
           <div className="card empty-card">
             <span className="display-sm">{transactions.length ? "No trips yet" : "Log your first flight"}</span>
@@ -2143,7 +2168,7 @@ function buildYearMonthGroups(source) {
           </button>
         </div>
         {openTripView.upcoming && <p className="hint">Upcoming flights count toward your totals once you confirm you flew.</p>}
-        {openTripView.items.filter((t) => t.planned).map((t) => renderPlannedRow(t))}
+        {openTripView.items.filter((t) => t.planned).map((t, i, list) => renderPlannedRow(t, list[i - 1]))}
         {openTripView.items.some((t) => !t.planned) && (
           <div className="log-list">{openTripView.items.filter((t) => !t.planned).map((t) => renderActivityRow(t))}</div>
         )}
@@ -3840,6 +3865,7 @@ function ActivityRow({ t, expanded, onToggleExpand, onEdit, onDelete, selectMode
       </button>
       <div className="expanded-desc">{t.description}</div>
       {getFareClass(t) && <div className="expanded-notes">Fare class: {getFareClass(t)}</div>}
+      {timesLine(t) && <div className="expanded-notes">{timesLine(t)}</div>}
       {t.seat && <div className="expanded-notes">Seat: {t.seat}</div>}
       {t.notes && <div className="expanded-notes">{t.notes}</div>}
       <div className="expanded-breakdown">
@@ -3916,6 +3942,8 @@ function ActivityEditor({ onSave, onCancel, initial, trips = [], existingTransac
   const [flightNumber, setFlightNumber] = useState(initial?.flightNumber || "");
   const [fareClass, setFareClass] = useState(initial?.fareClass || "");
   const [seat, setSeat] = useState(initial?.seat || "");
+  const [departs, setDeparts] = useState(initial?.departs || "");
+  const [arrives, setArrives] = useState(initial?.arrives || "");
   const [sign, setSign] = useState(initial?.sign || "earn");
   // null means untouched on a new entry: show what the route usually earns.
   const [flightPoints, setFlightPoints] = useState(initial ? initial.flightPoints || "" : null);
@@ -3967,6 +3995,7 @@ function ActivityEditor({ onSave, onCancel, initial, trips = [], existingTransac
   const sp = Number(shownSp) || 0;
   const totalPreview = sign === "earn" ? fp + bp : -rp;
 
+  const length = flightTimes({ date, origin, destination, departs, arrives });
   const auto = autoDescription({ origin, destination, flightNumber, fareClass });
   const buildTx = () => ({
     date,
@@ -3976,6 +4005,8 @@ function ActivityEditor({ onSave, onCancel, initial, trips = [], existingTransac
     flightNumber,
     fareClass,
     seat,
+    departs,
+    arrives,
     sign,
     flightPoints: sign === "earn" ? fp : 0,
     bonusPoints: sign === "earn" ? bp : 0,
@@ -4115,6 +4146,17 @@ function ActivityEditor({ onSave, onCancel, initial, trips = [], existingTransac
                 autoCorrect="off"
               />
             </label>
+          </div>
+          <div className="time-fields">
+            <label>
+              <span>Leaves</span>
+              <input type="time" value={departs} onChange={(e) => setDeparts(e.target.value)} />
+            </label>
+            <label>
+              <span>Lands</span>
+              <input type="time" value={arrives} onChange={(e) => setArrives(e.target.value)} />
+            </label>
+            {length && <span className="time-length">{fmtLength(length.minutes)}</span>}
           </div>
           <datalist id="airport-datalist">
             {AIRPORTS.map(([code, city]) => (

@@ -105,16 +105,17 @@ export function BoardingPass({ title, dates, from, to, facts, codes, seats = [],
           )}
         </span>
       )}
-      {seats.some((s) => s.seat) && (
+      {seats.some((s) => s.seat || s.time) && (
         <span className="pass-seats">
-          <span className="pass-fact-label">{seats.length === 1 ? "Seat" : "Seats"}</span>
+          <span className="pass-fact-label">{seats.some((s) => s.seat) ? (seats.length === 1 ? "Seat" : "Seats") : seats.length === 1 ? "Leaves" : "Departures"}</span>
           <span className="pass-seat-list">
             {seats.map((s) => (
               <span className="pass-fact" key={s.key}>
-                <span className="pass-fact-value">{s.seat || "\u2013"}</span>
+                {seats.some((x) => x.seat) && <span className="pass-fact-value">{s.seat || "\u2013"}</span>}
                 <span className="pass-fact-label">
                   {s.from}-{s.to}
                 </span>
+                {s.time && <span className="pass-time">{s.time}</span>}
               </span>
             ))}
           </span>

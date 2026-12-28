@@ -598,3 +598,20 @@ body { margin: 0; background: var(--bg); }
 .app-root .route-miles label > span { flex: 1; min-width: 0; }
 .route-miles small { display: block; margin-top: 2px; font-size: 13px; color: var(--muted); }
 .app-root .route-miles input:not([type="checkbox"]) { flex: 0 0 74px; font-family: var(--figures); font-weight: 600; font-size: 21px; }
+
+/* ---------- flight times ---------- */
+.time-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.8fr); gap: 10px; }
+.pass-form > .time-fields { padding: 0 20px 12px; }
+.time-fields label { display: flex; flex-direction: column; min-width: 0; }
+.time-fields label > span { font-size: 13px; line-height: 1.4; color: var(--p-muted); }
+.app-root .time-fields input { height: 34px; font-family: var(--body); font-size: 16px; font-weight: 600; appearance: none; -webkit-appearance: none; text-align: left; }
+.time-fields input::-webkit-date-and-time-value { text-align: left; }
+.time-length { align-self: end; padding-bottom: 6px; font-size: 14px; text-align: right; color: var(--p-muted); }
+.pass-time { font-size: 13px; font-weight: 600; white-space: nowrap; }
+.planned-times { font-size: 15px; }
+.layover { margin: 0; text-align: center; font-size: 14px; color: var(--muted); }
+@media (max-width: 370px) {
+  .time-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; }
+  .time-fields input::-webkit-calendar-picker-indicator { display: none; }
+  .time-length { max-width: 62px; }
+}
