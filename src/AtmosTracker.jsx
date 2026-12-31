@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { ArrowLeft, Mail, CalendarPlus, ChevronRight, Plus, Trash2, X, Award, Loader2, Sparkles, Upload, Check, Pencil, ChevronDown, Menu, LogOut, User, Camera, KeyRound, Plane, Search, Download, Star, MapPin, Briefcase, CreditCard, Sun, Moon, Route, Ruler } from "lucide-react";
+import { ArrowLeft, Gift, Mail, CalendarPlus, ChevronRight, Plus, Trash2, X, Award, Loader2, Sparkles, Upload, Check, Pencil, ChevronDown, Menu, LogOut, User, Camera, KeyRound, Plane, Search, Download, Star, MapPin, Briefcase, CreditCard, Sun, Moon, Route, Ruler } from "lucide-react";
 import { BoardingPass, FlightArc, Modal, RouteMap, TierGauge, Trend } from "./ui";
 import { AIRPORTS, autoDescription, cityOf, searchAirports } from "./airports";
 import TripBuilder, { makeEstimator } from "./TripBuilder";
@@ -7,10 +7,13 @@ import { airportDistance } from "./geo";
 import { flightTimes, fmtLength, fmtTime, layover, timesLine } from "./times";
 import { learnRoutes, METHODS, milestonesFor, repriceBooked, routeId, routeMiles, statusEnds, TIERS, validMethod } from "./atmosRules";
 import { EarnMethod, Milestones, RouteList, TierBenefits } from "./Program";
+import { matchImport } from "./importMatch";
+import Perks from "./Perks";
+import { byExpiry, emptyPerks, isActive, left, openPicks, perkReminder } from "./perkRules";
 import TripMail from "./TripMail";
 import { loadInbox, MAIL_DOMAIN, mailTitle, removeMail } from "./mailbox";
 import PointsCheck from "./PointsCheck";
-import { expected, fillShort, landedFlights, postFlight, shortFlights, startsJourney } from "./pointsCheck";
+import { expected, fillShort, landedFlights, postFlight, shortFlights, startsJourney } from "./postedPoints";
 import { defaultGoal, PlanBar, planProgress, StatusPlanner } from "./Planner";
 
 // ---------- Atmos Rewards (the rules themselves are in atmosRules.js) ----------
@@ -635,6 +638,14 @@ async function saveEarnMethod(m) {
     /* best effort */
   }
 }
+const loadPerks = async () => ({ ...emptyPerks, ...(await readJSON("atmos-perks", emptyPerks)) });
+async function savePerks(perks) {
+  try {
+    return await window.storage.set("atmos-perks", JSON.stringify(perks), false);
+  } catch {
+    return null;
+  }
+}
 const loadRoutes = () => readJSON("atmos-route-miles", {});
 async function saveRoutes(routes) {
   try {
@@ -704,6 +715,15 @@ export default function AtmosTracker({
   const [earnMethod, setEarnMethod] = useState("distance"); // how flights earn from 2027 on
   const [trips, setTrips] = useState([]);
   const [credits, setCredits] = useState([]);
+  const [perks, setPerks] = useState(emptyPerks);
+  const persistPerks = async (next) => {
+    const before = perks;
+    setPerks(next);
+    if (!(await savePerks(next))) {
+      setPerks(before);
+      showToast("That didn't save. Check your connection and try again.");
+    }
+  };
   const [dismissedSuggestions, setDismissedSuggestions] = useState([]);
   const [lastImportAt, setLastImportAt] = useState(null);
   const [theme, setTheme] = useState("dark");
@@ -750,7 +770,7 @@ export default function AtmosTracker({
   const loadAll = async () => {
     setLoadError(false);
     try {
-      const [tx, g, ob, ls, tr, ds, li, le, cr, th, em, rm] = await Promise.all([
+      const [tx, g, ob, ls, tr, ds, li, le, cr, th, em, rm, pk] = await Promise.all([
         loadTx(),
         loadGoals(),
         loadOpeningBalance(),
@@ -763,6 +783,7 @@ export default function AtmosTracker({
         loadTimestamp("atmos-theme"),
         loadEarnMethod(),
         loadRoutes(),
+        loadPerks(),
       ]);
       const { migrated, changed } = migrateFlightFields(tx);
       setTransactions(migrated);
@@ -771,6 +792,7 @@ export default function AtmosTracker({
       setOpeningBalance(ob);
       setLifetimeStart(ls);
       setEarnMethod(em);
+      setPerks(pk);
       const learned = learnRoutes(rm, migrated);
       setRoutes(learned);
       if (learned !== rm) saveRoutes(learned);
@@ -861,18 +883,20 @@ export default function AtmosTracker({
         loadCredits(),
         loadEarnMethod(),
         loadRoutes(),
+        loadPerks(),
       ]);
     } catch {
       showToast("Couldn't refresh. Check your connection.");
       return;
     }
-    const [tx, g, ob, ls, tr, ds, cr, em, rm] = fresh;
+    const [tx, g, ob, ls, tr, ds, cr, em, rm, pk] = fresh;
     const { migrated: migratedTx } = migrateFlightFields(tx);
     setTransactions(migratedTx);
     setGoals(g);
     setOpeningBalance(ob);
     setLifetimeStart(ls);
     setEarnMethod(em);
+    setPerks(pk);
     setRoutes(learnRoutes(rm, migratedTx));
     setTrips(tr);
     setDismissedSuggestions(ds);
@@ -1149,6 +1173,7 @@ export default function AtmosTracker({
         let badDate = 0;
         let flagged = 0;
         const newTx = [];
+        const rowsKeys = [];
         for (const row of rows) {
           if (row.date === undefined) {
             // The "date" column itself wasn't found — almost always a header-naming
@@ -1167,20 +1192,31 @@ export default function AtmosTracker({
             // in place rather than silently vanishing.
           }
           const key = txDedupeKey(tx);
+          rowsKeys.push(key);
           if (existingKeys.has(key)) {
             skipped++;
             continue;
           }
           existingKeys.add(key);
-          if (tx.statusUnconfirmed) flagged++;
           newTx.push({ id: uid(), ...tx });
-          added++;
         }
-        if (newTx.length) {
-          persistTx([...transactions, ...newTx]);
+        // Flights already here from a trip email or typed in are matched up, not added again.
+        const exact = new Set(newTx.length ? rowsKeys : []);
+        const found = matchImport(
+          newTx,
+          transactions.filter((t) => !exact.has(txDedupeKey(t))),
+          (t) => ({ origin: getRoute(t)?.origin, dest: getRoute(t)?.dest, ident: getFlightIdent(t) }),
+          todayISO()
+        );
+        added = found.added.length;
+        flagged = found.added.filter((t) => t.statusUnconfirmed).length;
+        skipped += found.same;
+        if (found.added.length || found.changed.length) {
+          const changes = new Map(found.changed.map((t) => [t.id, t]));
+          persistTx([...transactions.map((t) => changes.get(t.id) || t), ...found.added]);
         }
-        setImportResult({ added, skipped, noDate, badDate, flagged, error: null });
-        if (added > 0) {
+        setImportResult({ added, skipped, noDate, badDate, flagged, posted: found.posted, differ: found.differ, error: null });
+        if (added + found.posted > 0) {
           const now = new Date().toISOString();
           setLastImportAt(now);
           saveTimestamp("atmos-last-import", now);
@@ -1601,6 +1637,9 @@ function buildYearMonthGroups(source) {
   const featuredTrip = nextTrip || pastTrips.find((v) => v.startDate) || null;
   const now = Date.now();
   const landed = landedFlights(transactions, now);
+  const perkPicks = openPicks(transactions, perks.done, today);
+  const activePerks = perks.items.filter((p) => isActive(p, today)).sort(byExpiry);
+  const perkNudge = perkReminder(perks, perkPicks, today);
   const landedIds = new Set(landed.map((t) => t.id));
   const short = shortFlights(transactions);
   const replaceTx = (changed) => {
@@ -2004,6 +2043,28 @@ function buildYearMonthGroups(source) {
       </div>
 
       <div className="stack">
+        {perkNudge && !dismissedReminders.has(perkNudge.id) && (
+          <div className="reminder-banner mail-banner">
+            <button onClick={() => setActiveModal("perks")}>
+              <Gift size={20} />
+              <span>
+                <strong>
+                  {perkNudge.perk
+                    ? `${left(perkNudge.perk)} ${perkNudge.perk.name} left, use by ${fmtShortDate(perkNudge.date)}`
+                    : `Pick your ${perkNudge.pick.at.toLocaleString()} milestone perk${perkNudge.pick.pick > 1 ? "s" : ""}`}
+                </strong>
+                {perkNudge.pick && <span className="muted">By about {fmtShortDate(perkNudge.date)}, on alaskaair.com</span>}
+              </span>
+            </button>
+            <button
+              className="icon-btn"
+              onClick={() => setDismissedReminders((prev) => new Set(prev).add(perkNudge.id))}
+              aria-label="Dismiss"
+            >
+              <X size={16} />
+            </button>
+          </div>
+        )}
         {ending && !dismissedReminders.has("expiring") && (
           <div className="reminder-banner">
             <span>
@@ -2679,6 +2740,31 @@ function buildYearMonthGroups(source) {
               </span>
             </button>
           )}
+          {viewYear === yearNow && (
+            <button className="card" onClick={() => setActiveModal("perks")}>
+              <span className="card-head">
+                <span>Your perks</span>
+                <span className="link-text">
+                  {activePerks.length ? "See all" : "Add"} <ChevronRight size={16} />
+                </span>
+              </span>
+              {activePerks.slice(0, 3).map((p) => (
+                <span className="tier-row perk-row" key={p.id}>
+                  <span>
+                    {p.name} {p.expires && <small>by {fmtDate(p.expires)}</small>}
+                  </span>
+                  <strong className="num num-sm">{left(p)} left</strong>
+                </span>
+              ))}
+              {!activePerks.length && (
+                <span className="muted">
+                  {perkPicks.length
+                    ? `You've reached ${perkPicks.length === 1 ? "a milestone" : `${perkPicks.length} milestones`}. Add what you picked.`
+                    : "Keep track of upgrade certificates, lounge passes and when they expire."}
+                </span>
+              )}
+            </button>
+          )}
           {passTier && (
             <div className="pass pass-solid">
               <span className="pass-top pass-top-split">
@@ -2930,6 +3016,15 @@ function buildYearMonthGroups(source) {
             <button
               className="menu-item"
               onClick={() => {
+                setActiveModal("perks");
+                setMenuOpen(false);
+              }}
+            >
+              <Gift size={16} /> Your perks
+            </button>
+            <button
+              className="menu-item"
+              onClick={() => {
                 setActiveModal("creditsList");
                 setMenuOpen(false);
               }}
@@ -3020,7 +3115,7 @@ function buildYearMonthGroups(source) {
               Upload a CSV exported straight from alaskaair.com (Date, Activity, Points, Bonus
               Points, Status Points), or one in this app's own format (
               <code>date, description, flightPoints, bonusPoints, statusPoints, redeemPoints, notes</code>
-              ). Rows matching an entry you've already logged are skipped automatically, and any
+              ). Flights and activity you already have are matched up and not counted twice. Any new
               flight showing 0 status points gets flagged for you to confirm instead of trusted
               as-is.
             </p>
@@ -3042,6 +3137,9 @@ function buildYearMonthGroups(source) {
                   <>
                     <Check size={13} /> Added {importResult.added.toLocaleString()} new
                     {importResult.skipped ? `, skipped ${importResult.skipped.toLocaleString()} already logged` : ""}
+                    {importResult.posted
+                      ? `, checked off ${importResult.posted.toLocaleString()} ${importResult.posted === 1 ? "flight" : "flights"} with the points that posted`
+                      : ""}
                     {importResult.flagged
                       ? `, ${importResult.flagged.toLocaleString()} flagged for status-points review`
                       : ""}
@@ -3054,6 +3152,22 @@ function buildYearMonthGroups(source) {
                     .
                   </>
                 )}
+              </div>
+            )}
+            {importResult?.differ?.length > 0 && (
+              <div className="import-differ">
+                <p className="hint">Alaska's file has different amounts for these. Nothing was changed, so edit any that need it.</p>
+                <ul>
+                  {importResult.differ.map(({ t, points, status }) => (
+                    <li key={t.id}>
+                      <strong>{rowTitle(t, false)}</strong>
+                      <span className="muted">
+                        {fmtDate(t.date)}. Alaska: {points.toLocaleString()} points{status !== null && `, ${status.toLocaleString()} status`}. Yours:{" "}
+                        {expected(t).points.toLocaleString()}, {expected(t).status.toLocaleString()}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
               </div>
             )}
           </div>
@@ -3108,6 +3222,20 @@ function buildYearMonthGroups(source) {
               </div>
             )}
           </TierBenefits>
+        </Modal>
+      )}
+
+      {activeModal === "perks" && (
+        <Modal title="Your perks" onClose={() => setActiveModal(null)}>
+          <Perks
+            perks={perks}
+            picks={perkPicks}
+            trips={[...upcomingTrips, ...pastTrips].map((v) => v.trip)}
+            nextTripId={nextTrip?.trip.id}
+            today={today}
+            fmt={fmtDate}
+            onSave={persistPerks}
+          />
         </Modal>
       )}
 
@@ -3452,7 +3580,7 @@ function buildYearMonthGroups(source) {
               onClick={() => {
                 downloadTextFile(
                   `atmos-tracker-backup-${todayISO()}.json`,
-                  JSON.stringify({ transactions, goals, openingBalance, lifetimeStart, trips, credits, earnMethod, routes }, null, 2),
+                  JSON.stringify({ transactions, goals, openingBalance, lifetimeStart, trips, credits, perks, earnMethod, routes }, null, 2),
                   "application/json"
                 );
                 const now = new Date().toISOString();

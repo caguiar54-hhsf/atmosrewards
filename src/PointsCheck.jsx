@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Check } from "lucide-react";
-import { CREDIT_PAGE, expected, isOverdue, waitDays } from "./pointsCheck";
+import { CREDIT_PAGE, expected, isOverdue, waitDays } from "./postedPoints";
 
 const amounts = (a, award) =>
   award ? `${a.status.toLocaleString()} status points` : `${a.points.toLocaleString()} points and ${a.status.toLocaleString()} status`;

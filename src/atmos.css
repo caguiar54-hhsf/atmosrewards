@@ -696,3 +696,27 @@ body { margin: 0; background: var(--bg); }
 .mail-senders .icon-btn { margin: 0; }
 .mail-add { display: flex; gap: 10px; }
 .mail-add input { flex: 1; min-width: 0; height: 48px; padding: 0 16px; border: 0; border-radius: 24px; background: var(--panel); font-size: 16px; }
+
+/* ---------- perks ---------- */
+.perks h4 { margin: 8px 0 0; font-size: 16px; font-weight: 600; }
+.perks .hint { margin: 0; }
+.perks .tier-benefit-card { display: flex; flex-direction: column; gap: 12px; }
+.perks summary { min-height: 44px; display: flex; align-items: center; color: var(--muted); cursor: pointer; }
+.perk-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.perk-top > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; font-size: 14.5px; }
+.perk-top > span:first-child strong { font-size: 16px; font-weight: 600; }
+.perk-left { flex-shrink: 0; align-items: center; }
+.perk-left .num { font-size: 40px; line-height: 1.15; }
+.perk-soon { color: var(--accent-text); font-weight: 600; }
+.perk-use { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14.5px; }
+.app-root .perk-use .link-btn { margin: 0; padding: 0 0 0 10px; }
+.perk-form { display: flex; flex-direction: column; gap: 12px; }
+.modal-card .perk-form .field input, .modal-card .perk-form .field select { background-color: var(--selected); }
+.perk-options { display: flex; flex-direction: column; gap: 6px; }
+.perk-options button { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 46px; padding: 8px 16px; border: 0; border-radius: 16px; background: var(--selected); font-size: 15px; text-align: left; }
+.app-root .perk-options button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.perk-options button:disabled { opacity: 0.5; }
+.perk-row > span { flex: 1; min-width: 0; }
+.import-differ ul { margin: 8px 0 0; padding: 0; list-style: none; }
+.import-differ li { display: flex; flex-direction: column; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14.5px; }
+.app-root .perk-row { grid-template-columns: 1fr auto; gap: 12px; }
