@@ -4,6 +4,7 @@ import { supabase } from "./lib/supabaseClient";
 // mode: 'signin' | 'signup' | 'forgot' | 'reset'
 export default function Auth({ mode: initialMode = "signin" }) {
   const [mode, setMode] = useState(initialMode);
+  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -41,15 +42,16 @@ export default function Auth({ mode: initialMode = "signin" }) {
         setMessage("Passwords don't match.");
         return;
       }
-      const { error } = await supabase.auth.signUp({
+      const { data, error } = await supabase.auth.signUp({
         email,
         password,
-        options: { emailRedirectTo: window.location.origin },
+        options: { emailRedirectTo: window.location.origin, data: { full_name: name.trim() } },
       });
       if (error) {
         setStatus("error");
         setMessage(error.message);
-      } else {
+      } else if (!data?.session) {
+        // With a session they're already in, and App.jsx takes over.
         setStatus("done");
         setMessage("Check your email to confirm your account, then sign in.");
       }
@@ -118,6 +120,12 @@ export default function Auth({ mode: initialMode = "signin" }) {
           <p role="status">{message}</p>
         ) : (
           <form onSubmit={submit}>
+            {mode === "signup" && (
+              <label className="field">
+                <span>Name</span>
+                <input required autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />
+              </label>
+            )}
             {mode !== "reset" && (
               <label className="field">
                 <span>Email</span>
