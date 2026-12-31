@@ -19,7 +19,7 @@ const airline = (t) => (/^\s*([A-Z]{2})\s*\d/.exec(t.flightNumber || "") || /\b(
 export const waitDays = (t) => (["AS", "HA", undefined].includes(airline(t)) ? 7 : 14);
 export const isOverdue = (t, now) => now > landedAt(t) + waitDays(t) * DAY;
 
-const isBooked = (t) => t.planned && /^\d{4}-\d{2}-\d{2}$/.test(t.date || "");
+const isBooked = (t) => t.planned && !t.program && /^\d{4}-\d{2}-\d{2}$/.test(t.date || "");
 
 // Landed flights still waiting for their points. A connection waits until the last flight of that
 // day's travel is done, so nothing is asked at a layover.

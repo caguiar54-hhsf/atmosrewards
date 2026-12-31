@@ -223,7 +223,7 @@ export function BoardingPass({ title, dates, from, to, facts, codes, seats = [],
 }
 
 // Half-circle gauge running from zero to the top tier, with a mark at each tier.
-export function TierGauge({ value, tiers, compact }) {
+export function TierGauge({ value, tiers, compact, unit = "status points" }) {
   const max = tiers[tiers.length - 1].threshold;
   const R = 135;
   const at = (v) => {
@@ -239,7 +239,7 @@ export function TierGauge({ value, tiers, compact }) {
       className={compact ? "gauge gauge-compact" : "gauge"}
       viewBox="0 0 310 162"
       role="img"
-      aria-label={`${value.toLocaleString()} status points. ${
+      aria-label={`${value.toLocaleString()} ${unit}. ${
         reached.length ? `${reached[reached.length - 1].name} reached.` : "No tier reached yet."
       }`}
     >

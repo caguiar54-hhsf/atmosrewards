@@ -201,7 +201,7 @@ export const bookedFlights = (transactions) => datedFlights(transactions).filter
 export function repriceBooked(method, from, transactions, trips, routes) {
   const booked = new Set(bookedFlights(transactions).map((t) => t.id));
   return transactions.map((t) => {
-    if (!booked.has(t.id)) return t;
+    if (!booked.has(t.id) || t.program) return t;
     const base = flightValue(method, t, transactions, trips, routes);
     if (t.sign === "redeem") return { ...t, statusPoints: base };
     const bonus = t.flightPoints > 0 ? ((t.bonusPoints || 0) - Math.max(0, (t.statusPoints || 0) - t.flightPoints)) / t.flightPoints : 0;
@@ -216,7 +216,7 @@ export function repriceBooked(method, from, transactions, trips, routes) {
 // flight has no base points, so its miles are its status points.
 const SAVER_START = "2026-08-01"; // Saver (X) earns nothing, but its miles count from here on
 export function lifetimeMilesOf(t, method, routes) {
-  if (t.planned || !t.origin || !t.destination) return 0;
+  if (t.planned || t.program || !t.origin || !t.destination) return 0;
   const miles = () => t.miles || routeMiles(t.origin, t.destination, routes) || 0;
   if (t.date >= CHOICE_START && method !== "distance") return miles();
   const earned = (t.sign === "redeem" ? t.statusPoints : t.flightPoints) || 0;

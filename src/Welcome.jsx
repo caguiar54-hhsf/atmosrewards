@@ -3,6 +3,7 @@ import { ArrowRight, Check, ClipboardPaste, Copy } from "lucide-react";
 import { searchAirports } from "./airports";
 import { mailAddress, MAIL_DOMAIN } from "./mailbox";
 import { TIERS } from "./atmosRules";
+import { AIRLINES, programProgress } from "./programs";
 import { BoardingPass } from "./ui";
 
 const digits = (v) => v.replace(/\D/g, "").slice(0, 8);
@@ -11,7 +12,20 @@ const tierFor = (points) => TIERS.filter((t) => points >= t.threshold).length; /
 
 // Turns the answers into what the app keeps: a starting balance, starting lifetime miles, and
 // entries for status points already earned.
-export function startingData({ points, status, lifetime, tier }, today) {
+export function startingData({ points, status, lifetime, tier, airline }, today) {
+  if (airline !== "atmos") {
+    const rule = AIRLINES[airline];
+    const progress = programProgress({ airline }, Number(today.slice(0, 4)));
+    return {
+      opening: null,
+      lifetime: null,
+      entries: [],
+      program: {
+        id: airline, airline, name: rule.name, number: "", balance: Number(points) || 0, status: (tier > 0 && rule.levels?.[tier - 1].name) || "", expires: "", lastActive: "", card: false, updated: today,
+        ...(progress ? { earned: Number(status) || 0, flights: 0, earnedYear: progress.year } : {}),
+      },
+    };
+  }
   const year = Number(today.slice(0, 4));
   const entry = (date, description, statusPoints) => ({
     date, description, statusPoints, sign: "earn", flightPoints: 0, bonusPoints: 0, redeemPoints: 0, planned: false, notes: "", tripId: null,
@@ -31,11 +45,13 @@ export function startingData({ points, status, lifetime, tier }, today) {
 // Three short steps for someone new. Every answer can be skipped.
 export default function Welcome({ name, today, onFinish }) {
   const [step, setStep] = useState(0);
-  const [a, setA] = useState({ points: "", status: "", lifetime: "", tier: 0, home: "" });
+  const [a, setA] = useState({ points: "", status: "", lifetime: "", tier: 0, home: "", airline: "atmos" });
   const [airport, setAirport] = useState("");
   const [address, setAddress] = useState("");
   const [copied, setCopied] = useState(false);
-  const year = today.slice(0, 4);
+  const rule = AIRLINES[a.airline]; // none for Atmos
+  const levels = rule ? rule.levels || [] : TIERS;
+  const year = rule?.year ? Math.max(rule.year, Number(today.slice(0, 4))) : today.slice(0, 4);
   const set = (patch) => setA((prev) => ({ ...prev, ...patch }));
   const found = airport && !a.home ? searchAirports(airport).slice(0, 4) : [];
   const finish = (next) => onFinish({ ...startingData(a, today), home: a.home }, next);
@@ -74,7 +90,16 @@ export default function Welcome({ name, today, onFinish }) {
         {step === 0 && (
           <>
             <h1 className="welcome-title">{first ? `Aloha, ${first}` : "Aloha"}</h1>
-            <p className="welcome-lead">Your Atmos points, status and trips, all in one place.</p>
+            <p className="welcome-lead">Your points, status and trips, all in one place.</p>
+            <div className="source-list" role="group" aria-label="Your main rewards program">
+              <span className="welcome-ask">Which program do you use most?</span>
+              {[["atmos", "Atmos (Alaska, Hawaiian)"], ...Object.entries(AIRLINES).map(([id, x]) => [id, x.name])].map(([id, label]) => (
+                <button key={id} aria-pressed={a.airline === id} onClick={() => set({ airline: id, tier: 0, status: "", lifetime: "" })}>
+                  {label}
+                  {a.airline === id && <Check size={16} />}
+                </button>
+              ))}
+            </div>
             <BoardingPass
               solid
               title="Your next trip"
@@ -87,35 +112,34 @@ export default function Welcome({ name, today, onFinish }) {
               ]}
             />
             <p className="hint">
-              Setting up takes about two minutes. Have your account open on alaskaair.com or in the Alaska app so you can copy a few
-              numbers.
+              Setting up takes about two minutes. Have your {rule ? rule.name : "Alaska"} account open so you can copy a few numbers. You can change programs later.
             </p>
           </>
         )}
         {step === 1 && (
           <>
             <h1 className="welcome-title">Where you are today</h1>
-            <p className="welcome-lead">Copy these from your Atmos Rewards account.</p>
+            <p className="welcome-lead">Copy these from your {rule ? `${rule.name} ${rule.program}` : "Atmos Rewards"} account.</p>
             <div className="welcome-fields">
-              {field("Points you can spend", "points")}
-              {field(`Status points in ${year}`, "status")}
-              {field("Lifetime miles", "lifetime")}
+              {field(`${rule?.unit === "miles" ? "Miles" : "Points"} you can spend`, "points")}
+              {(!rule || rule.levels) && field(`${rule ? rule.metric[0].toUpperCase() + rule.metric.slice(1) : "Status points"} in ${year}`, "status")}
+              {!rule && field("Lifetime miles", "lifetime")}
             </div>
             <p className="hint">Leave any blank if you're not sure. You can add them later.</p>
           </>
         )}
         {step === 2 && (
           <>
-            <h1 className="welcome-title">Your status and home airport</h1>
-            <p className="welcome-lead">What does your Atmos card say?</p>
-            <div className="source-list" role="group" aria-label="Your status">
-              {["No status yet", ...TIERS.map((t) => t.name)].map((t, i) => (
+            <h1 className="welcome-title">{levels.length ? "Your status and home airport" : "Your home airport"}</h1>
+            {levels.length > 0 && <p className="welcome-lead">What does your {rule ? rule.name : "Atmos"} card say?</p>}
+            {levels.length > 0 && <div className="source-list" role="group" aria-label="Your status">
+              {["No status yet", ...levels.map((t) => t.name)].map((t, i) => (
                 <button key={t} aria-pressed={a.tier === i} onClick={() => set({ tier: i })}>
                   {t}
                   {a.tier === i && <Check size={16} />}
                 </button>
               ))}
-            </div>
+            </div>}
             <label className="welcome-field">
               <span>Home airport</span>
               <input
@@ -150,6 +174,10 @@ export default function Welcome({ name, today, onFinish }) {
         {step === 3 && (
           <>
             <h1 className="welcome-title">Add your next trip</h1>
+            {rule ? (
+              <p className="welcome-lead">Add your flights by picking the airports and dates. It takes about a minute.</p>
+            ) : (
+              <>
             <p className="welcome-lead">The easy way: email your Alaska or Hawaiian receipt to your own private address.</p>
             {address && (
               <div className="card welcome-mail">
@@ -164,8 +192,10 @@ export default function Welcome({ name, today, onFinish }) {
               <li>The trip shows up on Home, and nothing is added until you say so.</li>
               <li>Find this address anytime in the menu, under Email in a trip.</li>
             </ul>
+              </>
+            )}
             <button className="btn btn-ghost" onClick={() => finish("trip")}>
-              <ClipboardPaste size={16} /> Paste an email or type it in
+              {!rule && <ClipboardPaste size={16} />} {rule ? "Add my next trip" : "Paste an email or type it in"}
             </button>
           </>
         )}

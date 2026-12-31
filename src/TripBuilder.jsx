@@ -71,7 +71,7 @@ export function homeAirport(trips, transactions) {
 let nextKey = 1;
 const makeLeg = (leg) => ({ key: nextKey++, date: "", flightNumber: "", fareClass: "", seat: "", departs: "", arrives: "", distance: 0, points: null, ...leg });
 
-export default function TripBuilder({ home: savedHome = "", initialTripId, initialEmail, trips, transactions, today, method, routes, onSave, onClose, onOther }) {
+export default function TripBuilder({ home: savedHome = "", initialTripId, initialEmail, trips, transactions, today, method, routes, main = "atmos", programs = [], onSave, onClose, onOther }) {
   const [tripId, setTripId] = useState(initialTripId); // "new", "" for none, or a trip's id
   const [name, setName] = useState("");
   const [legs, setLegs] = useState([]);
@@ -81,7 +81,14 @@ export default function TripBuilder({ home: savedHome = "", initialTripId, initi
   const [paidBy, setPaidBy] = useState(null);
   const [confirmation, setConfirmation] = useState(null);
   const [ticket, setTicket] = useState(null);
-  const [byPoints, setByPoints] = useState(false);
+  // Which program these flights earn with. Only Atmos flights get points here.
+  const [earnsWith, setEarnsWith] = useState(() => {
+    const booked = transactions.find((t) => initialTripId && t.tripId === initialTripId && t.origin && t.planned);
+    return booked ? booked.program || "atmos" : main;
+  });
+  const elsewhere = earnsWith !== "atmos";
+  const [paidWithPoints, setByPoints] = useState(false);
+  const byPoints = paidWithPoints && !elsewhere;
   const [pointsUsed, setPointsUsed] = useState("");
   const [tier, setTier] = useState(null);
 
@@ -116,7 +123,11 @@ export default function TripBuilder({ home: savedHome = "", initialTripId, initi
       routes
     );
   }, [transactions, tier, method, routes, byPoints, paid, pointsUsed, legs.length, tripId, trip]);
-  const pointsOf = (leg) => leg.points || estimate(leg);
+  const pointsOf = (leg) => {
+    if (elsewhere) return { fp: 0, bp: 0, sp: 0 };
+    const was = leg.id && transactions.find((t) => t.id === leg.id)?.program; // moved back to Atmos: work its points out
+    return (!was && leg.points) || estimate(leg);
+  };
 
   const patchLeg = (key, patch) => {
     setError("");
@@ -213,6 +224,7 @@ export default function TripBuilder({ home: savedHome = "", initialTripId, initi
       );
       return;
     }
+    setEarnsWith("atmos"); // the emails it reads are Alaska's and Hawaiian's
     const codes = found.confirmation.split(", ").filter(Boolean);
     const known = trips.find((t) => codes.some((c) => (t.confirmationCode || "").toUpperCase().includes(c)));
     const mine = known ? transactions.filter((t) => t.tripId === known.id && t.origin) : [];
@@ -409,6 +421,7 @@ export default function TripBuilder({ home: savedHome = "", initialTripId, initi
         statusPoints: p.sp,
         redeemPoints: redeem ? (saved ? saved.redeemPoints || 0 : i === 0 ? usedTotal : 0) : 0,
         planned: l.date > today,
+        program: elsewhere ? earnsWith : undefined,
       };
       return l.id ? { ...base, id: l.id, planned: saved?.planned ?? base.planned } : { ...base, notes: "" };
     });
@@ -494,7 +507,7 @@ export default function TripBuilder({ home: savedHome = "", initialTripId, initi
                     {l.destination}
                   </span>
                   <span className="leg-points">
-                    {byPoints ? `${signed(p.sp)} status` : signed(p.fp + p.bp)}
+                    {elsewhere ? "" : byPoints ? `${signed(p.sp)} status` : signed(p.fp + p.bp)}
                     <ChevronRight size={16} />
                   </span>
                 </button>
@@ -607,7 +620,7 @@ export default function TripBuilder({ home: savedHome = "", initialTripId, initi
                         <span>
                           {cityOf(to)} <small>{to}</small>
                         </span>
-                        <strong>{signed(p.fp + p.bp)}</strong>
+                        {!elsewhere && <strong>{signed(p.fp + p.bp)}</strong>}
                       </button>
                     );
                   })}
@@ -634,16 +647,32 @@ export default function TripBuilder({ home: savedHome = "", initialTripId, initi
               )}
             </div>
             <p className="hint">
-              {method !== "distance" && legs.some((l) => l.date >= CHOICE_START)
+              {elsewhere
+                ? `These flights won't add Atmos points. After you fly, update your balance under Your programs.`
+                : <>{method !== "distance" && legs.some((l) => l.date >= CHOICE_START)
                 ? method === "price"
                   ? "2027 flights are estimated at 5 points per $1 of the total paid. Taxes don't earn, so expect a bit less."
                   : "2027 flights are estimated at 500 points each."
                 : legs.some((l) => l.date >= CHOICE_START)
                 ? "2027 flights are estimated at 1 point per mile, with no 500 point minimum."
                 : "Points are estimated from your past flights."}{" "}
-              They count once you've flown. Tap a flight to change them.
+              They count once you've flown. Tap a flight to change them.</>}
             </p>
             <div className="form-list">
+              {(programs.length > 0 || elsewhere) && (
+                <label>
+                  <span>Earns with</span>
+                  <select value={earnsWith} onChange={(e) => setEarnsWith(e.target.value)}>
+                    <option value="atmos">Atmos</option>
+                    {elsewhere && !programs.some((p) => p.id === earnsWith) && <option value={earnsWith}>Another program</option>}
+                    {programs.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <label>
                 <span>Trip</span>
                 <select value={tripId} onChange={(e) => setTripId(e.target.value)} disabled={legs.some((l) => l.id)}>
@@ -702,7 +731,7 @@ export default function TripBuilder({ home: savedHome = "", initialTripId, initi
                   </label>
                 </>
               )}
-              {!updating && (
+              {!updating && !elsewhere && (
                 <label>
                   <span>Booked with points</span>
                   <input type="checkbox" checked={byPoints} onChange={(e) => setByPoints(e.target.checked)} />
@@ -761,7 +790,7 @@ export default function TripBuilder({ home: savedHome = "", initialTripId, initi
                 </label>
               ))}
             </div>
-            <div className={`points-fields ${byPoints ? "points-fields-one" : ""}`}>
+            {!elsewhere && <div className={`points-fields ${byPoints ? "points-fields-one" : ""}`}>
               {[
                 ["Flight points", "fp"],
                 ["Bonus points", "bp"],
@@ -781,8 +810,8 @@ export default function TripBuilder({ home: savedHome = "", initialTripId, initi
                     />
                   </label>
                 ))}
-            </div>
-            {active.points && (
+            </div>}
+            {active.points && !elsewhere && (
               <button className="link-btn" onClick={() => patchLeg(active.key, { points: null })}>
                 Use the usual points for this route
               </button>

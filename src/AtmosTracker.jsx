@@ -13,8 +13,9 @@ import { addDays, byExpiry, emptyPerks, isActive, left, openPicks, perkReminder 
 import { cachedPalette, cachePalette, paletteById, PALETTES } from "./palettes";
 import Welcome from "./Welcome";
 import QuickPoints from "./QuickPoints";
-import OtherPrograms from "./OtherPrograms";
-import { programReminder } from "./programs";
+import OtherPrograms, { ProgramForm } from "./OtherPrograms";
+import { AtmosCard, ProgramHero, ProgramStatus, ProgramTierCard } from "./ProgramHome";
+import { mainOf, programName, programReminder } from "./programs";
 import Statement from "./Statement";
 import { isOffline, staleKeys, staleSince } from "./lib/offline";
 import { PlanEditor, PlanList } from "./Plans";
@@ -665,6 +666,13 @@ async function savePerks(perks) {
   }
 }
 const loadPrograms = () => readJSON("atmos-programs", []);
+const loadMain = () => readJSON("atmos-main-program", "atmos");
+// Flights that earn with another program have no Atmos points to check, so they're flown once the
+// day has passed.
+const settle = (list) => {
+  const today = todayISO();
+  return list.some((t) => t.program && t.planned && t.date < today) ? list.map((t) => (t.program && t.planned && t.date < today ? { ...t, planned: false } : t)) : list;
+};
 const loadRoutes = () => readJSON("atmos-route-miles", {});
 async function saveRoutes(routes) {
   try {
@@ -739,6 +747,14 @@ export default function AtmosTracker({
     setPrograms(next);
     window.storage.set("atmos-programs", JSON.stringify(next), false).catch(() => {});
   };
+  const [mainId, setMainId] = useState("atmos");
+  const main = mainOf(programs, mainId); // null means Atmos
+  const persistMain = (id) => {
+    setMainId(id);
+    setPeekAtmos(false);
+    window.storage.set("atmos-main-program", JSON.stringify(id), false).catch(() => {});
+  };
+  const [peekAtmos, setPeekAtmos] = useState(false); // looking at Atmos status while another program is the main one
   const [perks, setPerks] = useState(emptyPerks);
   const persistPerks = async (next) => {
     const before = perks;
@@ -802,7 +818,7 @@ export default function AtmosTracker({
   const loadAll = async () => {
     setLoadError(false);
     try {
-      const [tx, g, ob, ls, tr, ds, li, le, cr, th, em, rm, pk, pl, op] = await Promise.all([
+      const [tx, g, ob, ls, tr, ds, li, le, cr, th, em, rm, pk, pl, op, mp] = await Promise.all([
         loadTx(),
         loadGoals(),
         loadOpeningBalance(),
@@ -818,9 +834,10 @@ export default function AtmosTracker({
         loadPerks(),
         loadTimestamp("atmos-palette"),
         loadPrograms(),
+        loadMain(),
       ]);
       const { migrated, changed } = migrateFlightFields(tx);
-      setTransactions(migrated);
+      setTransactions(settle(migrated));
       if (changed) saveTx(migrated);
       setGoals(g);
       setOpeningBalance(ob);
@@ -828,6 +845,7 @@ export default function AtmosTracker({
       setEarnMethod(em);
       setPerks(pk);
       setPrograms(op);
+      setMainId(mp);
       const learned = learnRoutes(rm, migrated);
       setRoutes(learned);
       if (learned !== rm) saveRoutes(learned);
@@ -961,20 +979,22 @@ export default function AtmosTracker({
         loadRoutes(),
         loadPerks(),
         loadPrograms(),
+        loadMain(),
       ]);
     } catch {
       showToast("Couldn't refresh. Check your connection.");
       return;
     }
-    const [tx, g, ob, ls, tr, ds, cr, em, rm, pk, op] = fresh;
+    const [tx, g, ob, ls, tr, ds, cr, em, rm, pk, op, mp] = fresh;
     const { migrated: migratedTx } = migrateFlightFields(tx);
-    setTransactions(migratedTx);
+    setTransactions(settle(migratedTx));
     setGoals(g);
     setOpeningBalance(ob);
     setLifetimeStart(ls);
     setEarnMethod(em);
     setPerks(pk);
     setPrograms(op);
+    setMainId(mp);
     setRoutes(learnRoutes(rm, migratedTx));
     setTrips(tr);
     setDismissedSuggestions(ds);
@@ -1045,6 +1065,7 @@ export default function AtmosTracker({
   };
   const goTab = (next) => {
     setTab(next);
+    setPeekAtmos(false);
     setOpenTripId(null);
     exitSelectMode();
     window.scrollTo(0, 0);
@@ -1096,6 +1117,10 @@ export default function AtmosTracker({
   const deleteGoal = (id) => persistGoals(goals.filter((x) => x.id !== id));
   // Saves what someone new told us. `null` means they skipped it. Either way it isn't shown again.
   const finishWelcome = (start, next) => {
+    if (start?.program) {
+      persistPrograms([...programs, start.program]);
+      persistMain(start.program.id);
+    }
     window.storage.set("atmos-start", JSON.stringify({ home: start?.home || "", at: todayISO() }), false).catch(() => {});
     if (start) {
       setHome(start.home);
@@ -1804,7 +1829,7 @@ function buildYearMonthGroups(source) {
 
   // The latest month with anything in it, for the "+9,796 in July" line under the balance.
   const latestMonth = useMemo(() => {
-    const dated = confirmedTransactions.filter((t) => isValidISODate(t.date) && t.date <= today);
+    const dated = confirmedTransactions.filter((t) => !t.program && isValidISODate(t.date) && t.date <= today);
     if (dated.length === 0) return null;
     const key = dated.map((t) => monthKey(t.date)).sort().pop();
     const pts = dated.filter((t) => monthKey(t.date) === key).reduce((s, t) => s + pointsDelta(t), 0);
@@ -1855,6 +1880,20 @@ function buildYearMonthGroups(source) {
     const flight = v.items.find((t) => t.planned && t.departs && t.date >= today);
     return flight ? `Next flight ${fmtShortDate(flight.date)}, ${fmtTime(flight.departs)}` : "Next trip";
   };
+  // A trip that earns with another program says so in place of its Atmos points.
+  const passFacts = (v) => {
+    const flights = v.items.filter((t) => t.origin && t.destination);
+    const other = flights.length > 0 && flights.every((t) => t.program) && flights[0].program;
+    return [
+      ...(other
+        ? [{ label: "Earns with", value: programName(programs, other) }]
+        : [
+            { label: v.upcoming ? "Est. points" : "Points", value: v.pts },
+            { label: v.upcoming ? "Est. status" : "Status", value: v.sp },
+          ]),
+      { label: "Flights", value: String(v.legs.length) },
+    ];
+  };
   const passFor = (v, extra = {}) => (
     <BoardingPass
       key={v.trip.id}
@@ -1862,11 +1901,7 @@ function buildYearMonthGroups(source) {
       dates={fmtDateRange(v.startDate, v.endDate)}
       from={v.from}
       to={v.to}
-      facts={[
-        { label: v.upcoming ? "Est. points" : "Points", value: v.pts },
-        { label: v.upcoming ? "Est. status" : "Status", value: v.sp },
-        { label: "Flights", value: String(v.legs.length) },
-      ]}
+      facts={passFacts(v)}
       codes={codesFor(v.trip)}
       seats={seatsFor(v)}
       onClick={() => openTrip(v.trip.id)}
@@ -1878,7 +1913,7 @@ function buildYearMonthGroups(source) {
     const editing = editingTxId && transactions.find((x) => x.id === editingTxId);
     const resolved = resolveTripField(tx);
     if (editing) {
-      persistTx(transactions.map((x) => (x.id === editing.id ? { id: editing.id, ...resolved } : x)));
+      persistTx(transactions.map((x) => (x.id === editing.id ? { id: editing.id, ...(editing.program ? { program: editing.program } : {}), ...resolved } : x)));
     } else {
       persistTx([...transactions, { id: uid(), ...resolved }]);
     }
@@ -1991,6 +2026,9 @@ function buildYearMonthGroups(source) {
         <div className="tx-date">{fmtDate(t.date)}</div>
         <div className="planned-desc">{rowTitle(t, false)}</div>
         {timesLine(t) && <div className="planned-times">{timesLine(t)}</div>}
+        {t.program ? (
+          <div className="planned-est">Earns with {programName(programs, t.program)}</div>
+        ) : (
         <div className="planned-est">
           Est.{" "}
           <strong className={total >= 0 ? "pos" : "neg"}>
@@ -1999,6 +2037,7 @@ function buildYearMonthGroups(source) {
           </strong>
           {sp ? `, +${sp.toLocaleString()} status` : null}
         </div>
+        )}
         </div>
         {t.seat && (
           <div className="planned-seat">
@@ -2158,6 +2197,9 @@ function buildYearMonthGroups(source) {
           <span className="wordmark">Atmos Tracker</span>
           {menuButton}
         </header>
+        {main ? (
+          <ProgramHero program={main} today={today} fmt={fmtShortDate} onEdit={() => setActiveModal("mainProgram")} />
+        ) : (
         <div className="hero-points">
           <span className="label">Atmos points</span>
           <h1 className="big-number">{balance.toLocaleString()}</h1>
@@ -2173,6 +2215,7 @@ function buildYearMonthGroups(source) {
             )}
           </div>
         </div>
+        )}
       </div>
 
       <div className="stack">
@@ -2213,7 +2256,7 @@ function buildYearMonthGroups(source) {
             </button>
           </div>
         )}
-        {ending && !dismissedReminders.has("expiring") && (
+        {!main && ending && !dismissedReminders.has("expiring") && (
           <div className="reminder-banner">
             <span>
               Your {ending.tier.name} benefits end {statusEnds(ending.year)}. After that you have{" "}
@@ -2228,7 +2271,7 @@ function buildYearMonthGroups(source) {
             </button>
           </div>
         )}
-        {closeToNextTier && !dismissedReminders.has("close-tier") && (
+        {!main && closeToNextTier && !dismissedReminders.has("close-tier") && (
           <div className="reminder-banner">
             <span>
               Just {remainingToNextTierThisYear.toLocaleString()} status points from{" "}
@@ -2282,6 +2325,9 @@ function buildYearMonthGroups(source) {
           </button>
         )}
 
+        {main ? (
+          <ProgramTierCard program={main} yearNow={yearNow} today={today} fmt={fmtDate} onOpen={() => goTab("status")} />
+        ) : (
         <button className="card tier-card" onClick={() => goTab("status")}>
           <TierGauge value={statusThisYearAlways} tiers={TIERS} compact />
           <span className="tier-card-text">
@@ -2303,6 +2349,7 @@ function buildYearMonthGroups(source) {
             </span>
           </span>
         </button>
+        )}
 
         {featuredTrip ? (
           passFor(featuredTrip, { solid: true, timeline: timelineFor(featuredTrip), tag: nextTrip ? nextTripTag(featuredTrip) : null })
@@ -2312,9 +2359,9 @@ function buildYearMonthGroups(source) {
             <p className="muted">
               {transactions.some((t) => t.origin)
                 ? "Group your flights into a trip and it shows up here as a boarding pass."
-                : "Tap the plus button, or email in your receipt from Alaska. It shows up here as a boarding pass."}
+                : "Tap the plus button to add your flights. A trip shows up here as a boarding pass."}
             </p>
-            {!transactions.length && (
+            {!transactions.length && !main && (
               <button className="btn btn-primary" onClick={() => setActiveModal("import")}>
                 <Upload size={16} /> Import CSV
               </button>
@@ -2322,6 +2369,9 @@ function buildYearMonthGroups(source) {
           </div>
         )}
 
+        {main && <AtmosCard balance={balance} status={heldTier?.name} onOpen={() => setActiveModal("programs")} />}
+        {!main && (
+          <>
         <div className="section-head">
           <h2>{viewYear === "all" ? "All time" : `Your ${viewYear}`}</h2>
           {yearSelect}
@@ -2409,6 +2459,8 @@ function buildYearMonthGroups(source) {
             <span style={{ width: `${millionMilerPct}%` }} />
           </span>
         </button>
+          </>
+        )}
 
         {costChartData.length > 0 && (
           <div className="card">
@@ -2488,11 +2540,7 @@ function buildYearMonthGroups(source) {
           timeline={timelineFor(openTripView)}
           from={openTripView.from}
           to={openTripView.to}
-          facts={[
-            { label: openTripView.upcoming ? "Est. points" : "Points", value: openTripView.pts },
-            { label: openTripView.upcoming ? "Est. status" : "Status", value: openTripView.sp },
-            { label: "Flights", value: String(openTripView.legs.length) },
-          ]}
+          facts={passFacts(openTripView)}
         />
         <TripCosts
           trip={openTripView.trip}
@@ -2532,7 +2580,7 @@ function buildYearMonthGroups(source) {
             </button>
           )}
         </div>
-        {openTripView.upcoming && <p className="hint">Upcoming flights count toward your totals once you check that the points posted.</p>}
+        {openTripView.upcoming && openTripView.items.some((t) => t.planned && !t.program) && <p className="hint">Upcoming flights count toward your totals once you check that the points posted.</p>}
         {calendarFlights.length > 0 && (
           <button
             className="btn btn-ghost"
@@ -2828,14 +2876,24 @@ function buildYearMonthGroups(source) {
   const statusScreen = (
     <div className="stack stack-top">
       <div className="screen-head">
-        <h1>Status</h1>
+        <h1>{main && peekAtmos ? "Atmos status" : "Status"}</h1>
         <div className="head-actions">
-          {yearSelect}
+          {(!main || peekAtmos) && yearSelect}
           {menuButton}
         </div>
       </div>
       {offlineNote}
 
+      {main && !peekAtmos && (
+        <ProgramStatus program={main} yearNow={yearNow} today={today} fmt={fmtDate} onEdit={() => setActiveModal("mainProgram")} onAtmos={() => { setPeekAtmos(true); window.scrollTo(0, 0); }} />
+      )}
+      {main && peekAtmos && (
+        <button className="btn btn-ghost" onClick={() => setPeekAtmos(false)}>
+          <ArrowLeft size={16} /> Back to {main.name}
+        </button>
+      )}
+      {(!main || peekAtmos) && (
+        <>
       {viewYear === "all" ? (
         <div className="card">
           <span className="muted">Status points, all time</span>
@@ -2981,6 +3039,8 @@ function buildYearMonthGroups(source) {
           />
         </div>
       )}
+        </>
+      )}
     </div>
   );
 
@@ -3048,11 +3108,14 @@ function buildYearMonthGroups(source) {
           today={today}
           method={earnMethod}
           routes={routes}
+          main={main ? main.id : "atmos"}
+          programs={programs}
           onSave={saveTripForm}
           onClose={() => setBuilding(null)}
           onOther={() => {
             setBuilding(null);
-            setQuick(true);
+            if (main) setActiveModal("mainProgram");
+            else setQuick(true);
           }}
         />
       )}
@@ -3256,7 +3319,7 @@ function buildYearMonthGroups(source) {
                 setMenuOpen(false);
               }}
             >
-              <Layers size={16} /> Other programs
+              <Layers size={16} /> Your programs
             </button>
             <button
               className="menu-item"
@@ -3471,7 +3534,34 @@ function buildYearMonthGroups(source) {
         </Modal>
       )}
 
-      {activeModal === "programs" && <OtherPrograms programs={programs} today={today} fmt={fmtDate} onSave={persistPrograms} onClose={() => setActiveModal(null)} />}
+      {activeModal === "programs" && (
+        <OtherPrograms
+          programs={programs}
+          main={main ? main.id : "atmos"}
+          atmos={{ balance, status: heldTier?.name }}
+          today={today}
+          fmt={fmtDate}
+          onSave={persistPrograms}
+          onMain={persistMain}
+          onClose={() => setActiveModal(null)}
+        />
+      )}
+
+      {activeModal === "mainProgram" && main && (
+        <Modal title={main.name} onClose={() => setActiveModal(null)}>
+          <ProgramForm
+            program={main}
+            main
+            today={today}
+            onSave={(p) => {
+              persistPrograms(programs.map((x) => (x.id === p.id ? p : x)));
+              setActiveModal(null);
+              showToast("Updated");
+            }}
+            onCancel={() => setActiveModal(null)}
+          />
+        </Modal>
+      )}
 
       {activeModal === "perks" && (
         <Modal title="Your perks" onClose={() => setActiveModal(null)}>
@@ -4554,10 +4644,9 @@ function ActivityRow({ t, expanded, onToggleExpand, onEdit, onDelete, selectMode
           <span className="tx-desc">{rowTitle(t)}</span>
         </div>
         <span className={total >= 0 ? "tx-amt pos" : "tx-amt neg"}>
-          {total >= 0 ? "+" : ""}
-          {total.toLocaleString()}
+          {t.program ? "" : `${total >= 0 ? "+" : ""}${total.toLocaleString()}`}
         </span>
-        <span className="tx-status">{sp ? `+${sp.toLocaleString()} status` : ""}</span>
+        <span className="tx-status">{t.program ? "Not Atmos" : sp ? `+${sp.toLocaleString()} status` : ""}</span>
       </button>
     );
   }
