@@ -2,7 +2,8 @@
 // owner's own storage, and the app asks them to look it over before anything becomes a trip.
 //
 // Mail is kept only if all of these hold: Resend signed the request, the address carries a
-// person's private code, and the sender is that person or someone they've allowed.
+// person's private code, and the sender is that person, someone they've allowed, or the airline
+// (its site can email an itinerary straight here).
 const MAX_WAITING = 20;
 const MAX_TEXT = 60000;
 
@@ -28,6 +29,7 @@ export async function verified(headers, body, secret, now = Date.now()) {
 }
 
 const bare = (address) => (String(address || "").match(/<([^>]+)>/)?.[1] || String(address || "")).trim().toLowerCase();
+const AIRLINE = /@([a-z0-9-]+\.)*(alaskaair|hawaiianairlines)\.com$/;
 export const codeIn = (addresses) => addresses.map((a) => bare(a).match(/^trips-([a-f0-9]{20})@/)?.[1]).find(Boolean) || null;
 
 const ENTITIES = { nbsp: " ", amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", reg: "\u00ae" };
@@ -83,7 +85,9 @@ export function makeHandler({ env, fetch }) {
       const user = await db(`/auth/v1/admin/users/${owner.user_id}`);
       const [extra] = await rows({ select: "value", key: "eq.atmos-mail-senders", user_id: `eq.${owner.user_id}` });
       const allowed = [user.email, ...(extra ? JSON.parse(extra.value) : [])].map(bare);
-      if (!allowed.includes(bare(data.from))) return reply(200, "ignored");
+      const from = bare(data.from);
+      // The reason shows in Resend's webhook log, to help when an email doesn't turn up.
+      if (!allowed.includes(from) && !AIRLINE.test(from)) return reply(200, `ignored: mail from ${from.split("@")[1]} isn't allowed`);
 
       const waiting = await rows({ select: "key", user_id: `eq.${owner.user_id}`, key: "like.atmos-inbox-*" });
       if (waiting.length >= MAX_WAITING) return reply(200, "ignored");

@@ -43,7 +43,7 @@ export default function TripMail({ account }) {
   return (
     <div className="trip-mail">
       <p className="hint">
-        Forward your Alaska or Hawaiian confirmation to this address. The trip shows up on Home for you to check before it's added.
+        Forward your Alaska or Hawaiian confirmation to this address, or send it here from Alaska's site. The trip shows up on Home for you to check before it's added.
         Forward a new one if your flights change.
       </p>
       {address && <p className="mail-address">{address}</p>}
@@ -56,6 +56,7 @@ export default function TripMail({ account }) {
         <li>
           {account} <span className="muted">Your account</span>
         </li>
+        <li>Alaska and Hawaiian Airlines</li>
         {senders.map((s) => (
           <li key={s}>
             {s}
