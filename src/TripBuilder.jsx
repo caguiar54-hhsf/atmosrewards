@@ -71,7 +71,7 @@ function homeAirport(trips, transactions) {
 let nextKey = 1;
 const makeLeg = (leg) => ({ key: nextKey++, date: "", flightNumber: "", fareClass: "", seat: "", departs: "", arrives: "", distance: 0, points: null, ...leg });
 
-export default function TripBuilder({ initialTripId, initialEmail, trips, transactions, today, method, routes, onSave, onClose, onOther }) {
+export default function TripBuilder({ home: savedHome = "", initialTripId, initialEmail, trips, transactions, today, method, routes, onSave, onClose, onOther }) {
   const [tripId, setTripId] = useState(initialTripId); // "new", "" for none, or a trip's id
   const [name, setName] = useState("");
   const [legs, setLegs] = useState([]);
@@ -86,7 +86,7 @@ export default function TripBuilder({ initialTripId, initialEmail, trips, transa
   const [tier, setTier] = useState(null);
 
   const trip = trips.find((t) => t.id === tripId) || null;
-  const home = useMemo(() => homeAirport(trips, transactions), []);
+  const home = useMemo(() => homeAirport(trips, transactions) || savedHome, []);
   const startFrom = useMemo(() => {
     const last = transactions
       .filter((t) => t.tripId === initialTripId && t.destination)

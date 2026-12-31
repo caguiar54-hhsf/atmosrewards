@@ -11,6 +11,7 @@ import { matchImport } from "./importMatch";
 import Perks from "./Perks";
 import { byExpiry, emptyPerks, isActive, left, openPicks, perkReminder } from "./perkRules";
 import { cachedPalette, cachePalette, paletteById, PALETTES } from "./palettes";
+import Welcome from "./Welcome";
 import QuickPoints from "./QuickPoints";
 import Statement from "./Statement";
 import TripMail from "./TripMail";
@@ -738,6 +739,8 @@ export default function AtmosTracker({
   const [groupingSuggestion, setGroupingSuggestion] = useState(null); // chain being named, or 'selection'
   const [lastDeleted, setLastDeleted] = useState(null); // { tx, timeoutId }
   const [adding, setAdding] = useState(false); // the single-entry form, for card points and bonuses
+  const [welcome, setWelcome] = useState(false); // first-time setup, for an account with nothing in it
+  const [home, setHome] = useState("");
   const [quick, setQuick] = useState(false); // the short form for points that aren't from a flight
   const [building, setBuilding] = useState(null); // the trip form: null, or { tripId, mail }
   const [inbox, setInbox] = useState([]); // forwarded trip emails waiting to be looked over
@@ -841,6 +844,9 @@ export default function AtmosTracker({
       }
       setCredits(migratedCredits);
 
+      const start = await readJSON("atmos-start", null);
+      setHome(start?.home || "");
+      setWelcome(!start && !tx.length && !tr.length && !ob && !ls);
       setLoaded(true);
     } catch {
       setLoadError(true);
@@ -1027,6 +1033,18 @@ export default function AtmosTracker({
   const addGoal = (g) => persistGoals([...goals, { id: uid(), ...g }]);
   const updateGoal = (id, g) => persistGoals(goals.map((x) => (x.id === id ? { id, ...g } : x)));
   const deleteGoal = (id) => persistGoals(goals.filter((x) => x.id !== id));
+  // Saves what someone new told us. `null` means they skipped it. Either way it isn't shown again.
+  const finishWelcome = (start, next) => {
+    window.storage.set("atmos-start", JSON.stringify({ home: start?.home || "", at: todayISO() }), false).catch(() => {});
+    if (start) {
+      setHome(start.home);
+      if (start.opening) persistOpening(start.opening);
+      if (start.lifetime) persistLifetimeStart(start.lifetime);
+      if (start.entries.length) persistTx([...transactions, ...start.entries.map((t) => ({ id: uid(), ...t }))]);
+    }
+    setWelcome(false);
+    if (next === "trip") setBuilding({ tripId: "new" });
+  };
   const persistOpening = (next) => {
     setOpeningBalance(next);
     saveOpeningBalance(next);
@@ -2048,7 +2066,7 @@ function buildYearMonthGroups(source) {
               Worth about{" "}
               <strong>${((balance * CENTS_PER_POINT) / 100).toLocaleString(undefined, { maximumFractionDigits: 0 })}</strong>
             </span>
-            {latestMonth && (
+            {!!latestMonth?.pts && (
               <span>
                 <em>{fmtSigned(latestMonth.pts)}</em> in {latestMonth.label}
               </span>
@@ -2175,11 +2193,11 @@ function buildYearMonthGroups(source) {
           passFor(featuredTrip, { solid: true, timeline: timelineFor(featuredTrip), tag: nextTrip ? nextTripTag(featuredTrip) : null })
         ) : (
           <div className="card empty-card">
-            <span className="display-sm">{transactions.length ? "No trips yet" : "Log your first flight"}</span>
+            <span className="display-sm">{transactions.length ? "No trips yet" : "Add your first trip"}</span>
             <p className="muted">
-              {transactions.length
+              {transactions.some((t) => t.origin)
                 ? "Group your flights into a trip and it shows up here as a boarding pass."
-                : "Tap the plus button to add one, or import your activity from alaskaair.com."}
+                : "Tap the plus button, or email in your receipt from Alaska. It shows up here as a boarding pass."}
             </p>
             {!transactions.length && (
               <button className="btn btn-primary" onClick={() => setActiveModal("import")}>
@@ -2875,8 +2893,11 @@ function buildYearMonthGroups(source) {
         </>
       )}
 
+      {loaded && welcome && <Welcome name={user?.fullName} today={today} onFinish={finishWelcome} />}
+
       {building && (
         <TripBuilder
+          home={home}
           initialTripId={building.tripId}
           initialEmail={building.mail?.text}
           trips={trips}
