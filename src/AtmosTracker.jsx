@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { ArrowLeft, CloudOff, ReceiptText, Gift, Palette, Mail, CalendarPlus, ChevronRight, Plus, Trash2, X, Award, Loader2, Sparkles, Upload, Check, Pencil, ChevronDown, Menu, LogOut, User, Camera, KeyRound, Plane, Search, Download, Star, MapPin, Briefcase, CreditCard, Sun, Moon, Route, Ruler } from "lucide-react";
+import { ArrowLeft, Scale, FileText, Image as ImageIcon, CloudOff, ReceiptText, Gift, Palette, Mail, CalendarPlus, ChevronRight, Plus, Trash2, X, Award, Loader2, Sparkles, Upload, Check, Pencil, ChevronDown, Menu, LogOut, User, Camera, KeyRound, Plane, Search, Download, Star, MapPin, Briefcase, CreditCard, Sun, Moon, Route, Ruler } from "lucide-react";
 import { BoardingPass, FlightArc, Modal, RouteMap, TierGauge, Trend } from "./ui";
 import { AIRPORTS, autoDescription, cityOf, searchAirports } from "./airports";
-import TripBuilder, { makeEstimator } from "./TripBuilder";
+import TripBuilder, { homeAirport as homeFrom, makeEstimator } from "./TripBuilder";
 import { airportDistance } from "./geo";
 import { flightTimes, fmtLength, fmtTime, layover, timesLine } from "./times";
 import { learnRoutes, lifetimeMilesOf, METHODS, milestonesFor, repriceBooked, routeId, routeMiles, statusEnds, TIERS, validMethod } from "./atmosRules";
@@ -15,6 +15,10 @@ import Welcome from "./Welcome";
 import QuickPoints from "./QuickPoints";
 import Statement from "./Statement";
 import { isOffline, staleKeys, staleSince } from "./lib/offline";
+import { PlanEditor, PlanList, plansCost } from "./Plans";
+import TripReport from "./TripReport";
+import PointsOrCash from "./PointsOrCash";
+import YearPicture from "./YearPicture";
 import TripMail from "./TripMail";
 import { loadInbox, MAIL_DOMAIN, mailTitle, removeMail } from "./mailbox";
 import PointsCheck from "./PointsCheck";
@@ -744,6 +748,7 @@ export default function AtmosTracker({
   const [welcome, setWelcome] = useState(false); // first-time setup, for an account with nothing in it
   const [home, setHome] = useState("");
   const [offlineSince, setOfflineSince] = useState(null); // when the copy on screen was saved, if it is one
+  const [editingPlan, setEditingPlan] = useState(null); // a hotel, car or event: { tripId, plan }
   const [allCosts, setAllCosts] = useState(false);
   const [quick, setQuick] = useState(false); // the short form for points that aren't from a flight
   const [building, setBuilding] = useState(null); // the trip form: null, or { tripId, mail }
@@ -1628,7 +1633,7 @@ function buildYearMonthGroups(source) {
     const map = new Map();
     const add = (tg, booked) => {
       if (!tg.startDate) return;
-      const estValue = (tg.trip.costCash || 0) + (tripPointsCost(tg.trip) * CENTS_PER_POINT) / 100;
+      const estValue = (tg.trip.costCash || 0) + plansCost(tg.trip) + (tripPointsCost(tg.trip) * CENTS_PER_POINT) / 100;
       if (estValue <= 0) return;
       const year = yearOf(tg.startDate);
       if (!map.has(year)) map.set(year, { year, name: String(year), work: 0, personal: 0, unspecified: 0, booked: 0 });
@@ -1730,6 +1735,7 @@ function buildYearMonthGroups(source) {
     const inYear = legsOf(flown.filter((t) => viewYear === "all" || yearOf(t.date) === viewYear));
     return inYear.length ? inYear : legsOf(flown);
   }, [confirmedTransactions, viewYear]);
+  const flownIn = (year) => legsOf(transactions.filter((t) => !t.planned && isValidISODate(t.date) && yearOf(t.date) === year)).filter((l) => l.from !== l.to);
   const homeLegs = useMemo(
     () => (featuredTrip ? [...yearLegs, ...featuredTrip.legs] : yearLegs),
     [yearLegs, featuredTrip?.trip.id, transactions]
@@ -2388,7 +2394,7 @@ function buildYearMonthGroups(source) {
                   </div>
                 );
               })}
-            <p className="hint">Points you spent are counted at about 1.4 cents each. Only trips with a cost are included.</p>
+            <p className="hint">Points you spent are counted at about 1.4 cents each. Hotels, cars and events you add to a trip count too.</p>
             {olderCosts > 0 && (
               <button className="link-btn cost-more" onClick={() => setAllCosts(!allCosts)}>
                 {allCosts ? "Show recent years" : "Show all years"}
@@ -2440,6 +2446,12 @@ function buildYearMonthGroups(source) {
           ]}
         />
         {tripCostRow(openTripView.trip)}
+        <PlanList
+          trip={openTripView.trip}
+          money={fmtMoney}
+          onAdd={() => setEditingPlan({ tripId: openTripView.trip.id })}
+          onEdit={(plan) => setEditingPlan({ tripId: openTripView.trip.id, plan })}
+        />
         {tripTags(openTripView.trip)}
         <div className="btn-row">
           <button className="btn btn-ghost" onClick={() => setActiveModal(`trip-edit-${openTripView.trip.id}`)}>
@@ -2451,6 +2463,11 @@ function buildYearMonthGroups(source) {
           <button className="btn btn-ghost" onClick={() => setActiveModal(`credit-new-${openTripView.trip.id}`)}>
             <CreditCard size={16} /> Credit
           </button>
+          {openTripView.legs.length > 0 && (
+            <button className="btn btn-ghost" onClick={() => setActiveModal(`report-${openTripView.trip.id}`)}>
+              <FileText size={16} /> Report
+            </button>
+          )}
         </div>
         {openTripView.upcoming && <p className="hint">Upcoming flights count toward your totals once you check that the points posted.</p>}
         {calendarFlights.length > 0 && (
@@ -3145,6 +3162,15 @@ function buildYearMonthGroups(source) {
             <button
               className="menu-item"
               onClick={() => {
+                setActiveModal("fare");
+                setMenuOpen(false);
+              }}
+            >
+              <Scale size={16} /> Points or cash
+            </button>
+            <button
+              className="menu-item"
+              onClick={() => {
                 setActiveModal("perks");
                 setMenuOpen(false);
               }}
@@ -3374,6 +3400,71 @@ function buildYearMonthGroups(source) {
             today={today}
             fmt={fmtDate}
             onSave={persistPerks}
+          />
+        </Modal>
+      )}
+
+      {editingPlan && (
+        <Modal title={editingPlan.plan ? "Edit" : "Add to trip"} onClose={() => setEditingPlan(null)}>
+          <PlanEditor
+            plan={editingPlan.plan}
+            dates={(() => {
+              const v = tripViews.find((x) => x.trip.id === editingPlan.tripId);
+              return { start: v?.startDate || "", end: v?.endDate || "" };
+            })()}
+            onSave={(plan) => {
+              const plans = trips.find((t) => t.id === editingPlan.tripId)?.plans || [];
+              updateTrip(editingPlan.tripId, {
+                plans: plan.id ? plans.map((x) => (x.id === plan.id ? plan : x)) : [...plans, { ...plan, id: uid() }],
+              });
+              setEditingPlan(null);
+              showToast(plan.id ? "Changes saved" : "Added");
+            }}
+            onDelete={
+              editingPlan.plan &&
+              (() => {
+                const plans = trips.find((t) => t.id === editingPlan.tripId)?.plans || [];
+                updateTrip(editingPlan.tripId, { plans: plans.filter((x) => x.id !== editingPlan.plan.id) });
+                setEditingPlan(null);
+              })
+            }
+            onCancel={() => setEditingPlan(null)}
+          />
+        </Modal>
+      )}
+
+      {typeof activeModal === "string" && activeModal.startsWith("report-") && tripViews.some((v) => `report-${v.trip.id}` === activeModal) && (
+        (() => {
+          const v = tripViews.find((x) => `report-${x.trip.id}` === activeModal);
+          return (
+            <TripReport
+              trip={v.trip}
+              legs={v.legs}
+              dates={v.startDate ? `${fmtDateRange(v.startDate, v.endDate)}, ${yearOf(v.endDate)}` : ""}
+              name={user?.fullName}
+              pointsUsed={tripPointsCost(v.trip)}
+              onPurpose={(purpose) => updateTrip(v.trip.id, { purpose })}
+              onClose={() => setActiveModal(null)}
+            />
+          );
+        })()
+      )}
+
+      {activeModal === "fare" && (
+        <Modal title="Points or cash" onClose={() => setActiveModal(null)}>
+          <PointsOrCash home={home || homeFrom(trips, transactions)} method={earnMethod} routes={routes} tier={heldTier} balance={balance} cents={CENTS_PER_POINT} money={fmtMoney} />
+        </Modal>
+      )}
+
+      {activeModal === "yearPicture" && viewYear !== "all" && (
+        <Modal title={`Your ${viewYear} picture`} onClose={() => setActiveModal(null)}>
+          <YearPicture
+            year={viewYear}
+            soFar={viewYear === yearNow && today.slice(5) < "12-20"}
+            legs={flownIn(viewYear)}
+            miles={flownIn(viewYear).reduce((sum, l) => sum + (routeMiles(l.from, l.to, routes) || 0), 0)}
+            points={totals.flight + totals.bonus}
+            tier={tierInfo.current}
           />
         </Modal>
       )}
@@ -3841,6 +3932,11 @@ function buildYearMonthGroups(source) {
               </div>
             )}
           </div>
+          {yearSummary.flights > 0 && (
+            <button className="btn btn-primary share-year" onClick={() => setActiveModal("yearPicture")}>
+              <ImageIcon size={16} /> Make a picture to share
+            </button>
+          )}
         </Modal>
       )}
     </div>

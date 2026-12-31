@@ -53,7 +53,7 @@ export function makeEstimator(transactions, tierName, method, cost, today, route
 }
 
 // The airport trips usually start from.
-function homeAirport(trips, transactions) {
+export function homeAirport(trips, transactions) {
   const counts = new Map();
   const bump = (code) => counts.set(code, (counts.get(code) || 0) + 1);
   trips.forEach((trip) => {
