@@ -210,3 +210,15 @@ export function repriceBooked(method, from, transactions, trips, routes) {
     return { ...t, ...(miles ? { miles } : {}), flightPoints: base, bonusPoints: Math.round(base * Math.max(0, bonus)), statusPoints: base };
   });
 }
+
+// What a flown flight adds toward Million Miler: its miles, whether it was paid for or booked with
+// points. Bonuses, cards and promotions never count, even when they post as base points. An award
+// flight has no base points, so its miles are its status points.
+const SAVER_START = "2026-08-01"; // Saver (X) earns nothing, but its miles count from here on
+export function lifetimeMilesOf(t, method, routes) {
+  if (t.planned || !t.origin || !t.destination) return 0;
+  const miles = () => t.miles || routeMiles(t.origin, t.destination, routes) || 0;
+  if (t.date >= CHOICE_START && method !== "distance") return miles();
+  const earned = (t.sign === "redeem" ? t.statusPoints : t.flightPoints) || 0;
+  return !earned && t.fareClass === "X" && t.date >= SAVER_START ? miles() : earned;
+}

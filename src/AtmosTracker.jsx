@@ -5,7 +5,7 @@ import { AIRPORTS, autoDescription, cityOf, searchAirports } from "./airports";
 import TripBuilder, { makeEstimator } from "./TripBuilder";
 import { airportDistance } from "./geo";
 import { flightTimes, fmtLength, fmtTime, layover, timesLine } from "./times";
-import { learnRoutes, METHODS, milestonesFor, repriceBooked, routeId, routeMiles, statusEnds, TIERS, validMethod } from "./atmosRules";
+import { learnRoutes, lifetimeMilesOf, METHODS, milestonesFor, repriceBooked, routeId, routeMiles, statusEnds, TIERS, validMethod } from "./atmosRules";
 import { EarnMethod, Milestones, RouteList, TierBenefits } from "./Program";
 import { matchImport } from "./importMatch";
 import Perks from "./Perks";
@@ -1261,13 +1261,12 @@ export default function AtmosTracker({
     () => (openingBalance?.amount || 0) + confirmedTransactions.reduce((s, t) => s + pointsDelta(t), 0),
     [confirmedTransactions, openingBalance]
   );
-  // Lifetime miles: flight miles only (never bonus or status points), and never reduced by
-  // redemptions — mirrors how Atmos Rewards' own lifetime-mile counter works.
+  // Lifetime miles: see lifetimeMilesOf. Checked against Alaska's own count on December 30, 2026.
   const lifetimeMiles = useMemo(
     () =>
       (lifetimeStart?.amount || 0) +
-      confirmedTransactions.reduce((s, t) => s + (t.sign === "redeem" ? 0 : t.flightPoints || 0), 0),
-    [confirmedTransactions, lifetimeStart]
+      confirmedTransactions.reduce((s, t) => s + lifetimeMilesOf(t, earnMethod, routes), 0),
+    [confirmedTransactions, lifetimeStart, earnMethod, routes]
   );
   const millionMilerPct = Math.min(100, Math.round((lifetimeMiles / MILLION_MILER) * 100));
   const millionMilerRemaining = Math.max(0, MILLION_MILER - lifetimeMiles);
