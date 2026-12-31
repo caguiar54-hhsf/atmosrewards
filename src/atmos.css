@@ -972,3 +972,15 @@ body { margin: 0; background: var(--bg); }
 @media (max-width: 370px) {
   .app-root .receipt-viewer footer button { min-width: 32px; padding: 0 3px; gap: 5px; font-size: 13.5px; }
 }
+
+/* ---------- other programs ---------- */
+.app-root .program { gap: 4px; }
+.program .card-head { align-items: flex-start; }
+.program .card-head div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.program .card-head strong { font-size: 17px; }
+.program .muted, .program-soon { font-size: 14.5px; }
+.program .muted b { color: var(--ink); font-weight: 600; }
+.program-soon { color: var(--accent-text); font-weight: 600; }
+.program-balance { margin: 4px 0; font-size: 15px; }
+.program-balance .num { font-size: 40px; line-height: 1.1; }
+.toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 48px; }

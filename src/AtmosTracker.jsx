@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { ArrowLeft, Scale, FileText, Image as ImageIcon, CloudOff, ReceiptText, Receipt, Gift, Palette, Mail, CalendarPlus, ChevronRight, Plus, Trash2, X, Award, Loader2, Sparkles, Upload, Check, Pencil, ChevronDown, Menu, LogOut, User, Camera, KeyRound, Plane, Search, Download, Star, MapPin, Briefcase, CreditCard, Sun, Moon, Route, Ruler } from "lucide-react";
+import { ArrowLeft, Scale, FileText, Image as ImageIcon, CloudOff, ReceiptText, Receipt, Layers, Gift, Palette, Mail, CalendarPlus, ChevronRight, Plus, Trash2, X, Award, Loader2, Sparkles, Upload, Check, Pencil, ChevronDown, Menu, LogOut, User, Camera, KeyRound, Plane, Search, Download, Star, MapPin, Briefcase, CreditCard, Sun, Moon, Route, Ruler } from "lucide-react";
 import { BoardingPass, FlightArc, Modal, RouteMap, TierGauge, Trend } from "./ui";
 import { AIRPORTS, autoDescription, cityOf, searchAirports } from "./airports";
 import TripBuilder, { homeAirport as homeFrom, makeEstimator } from "./TripBuilder";
@@ -13,6 +13,8 @@ import { addDays, byExpiry, emptyPerks, isActive, left, openPicks, perkReminder 
 import { cachedPalette, cachePalette, paletteById, PALETTES } from "./palettes";
 import Welcome from "./Welcome";
 import QuickPoints from "./QuickPoints";
+import OtherPrograms from "./OtherPrograms";
+import { programReminder } from "./programs";
 import Statement from "./Statement";
 import { isOffline, staleKeys, staleSince } from "./lib/offline";
 import { PlanEditor, PlanList } from "./Plans";
@@ -662,6 +664,7 @@ async function savePerks(perks) {
     return null;
   }
 }
+const loadPrograms = () => readJSON("atmos-programs", []);
 const loadRoutes = () => readJSON("atmos-route-miles", {});
 async function saveRoutes(routes) {
   try {
@@ -731,6 +734,11 @@ export default function AtmosTracker({
   const [earnMethod, setEarnMethod] = useState("distance"); // how flights earn from 2027 on
   const [trips, setTrips] = useState([]);
   const [credits, setCredits] = useState([]);
+  const [programs, setPrograms] = useState([]);
+  const persistPrograms = (next) => {
+    setPrograms(next);
+    window.storage.set("atmos-programs", JSON.stringify(next), false).catch(() => {});
+  };
   const [perks, setPerks] = useState(emptyPerks);
   const persistPerks = async (next) => {
     const before = perks;
@@ -794,7 +802,7 @@ export default function AtmosTracker({
   const loadAll = async () => {
     setLoadError(false);
     try {
-      const [tx, g, ob, ls, tr, ds, li, le, cr, th, em, rm, pk, pl] = await Promise.all([
+      const [tx, g, ob, ls, tr, ds, li, le, cr, th, em, rm, pk, pl, op] = await Promise.all([
         loadTx(),
         loadGoals(),
         loadOpeningBalance(),
@@ -809,6 +817,7 @@ export default function AtmosTracker({
         loadRoutes(),
         loadPerks(),
         loadTimestamp("atmos-palette"),
+        loadPrograms(),
       ]);
       const { migrated, changed } = migrateFlightFields(tx);
       setTransactions(migrated);
@@ -818,6 +827,7 @@ export default function AtmosTracker({
       setLifetimeStart(ls);
       setEarnMethod(em);
       setPerks(pk);
+      setPrograms(op);
       const learned = learnRoutes(rm, migrated);
       setRoutes(learned);
       if (learned !== rm) saveRoutes(learned);
@@ -950,12 +960,13 @@ export default function AtmosTracker({
         loadEarnMethod(),
         loadRoutes(),
         loadPerks(),
+        loadPrograms(),
       ]);
     } catch {
       showToast("Couldn't refresh. Check your connection.");
       return;
     }
-    const [tx, g, ob, ls, tr, ds, cr, em, rm, pk] = fresh;
+    const [tx, g, ob, ls, tr, ds, cr, em, rm, pk, op] = fresh;
     const { migrated: migratedTx } = migrateFlightFields(tx);
     setTransactions(migratedTx);
     setGoals(g);
@@ -963,6 +974,7 @@ export default function AtmosTracker({
     setLifetimeStart(ls);
     setEarnMethod(em);
     setPerks(pk);
+    setPrograms(op);
     setRoutes(learnRoutes(rm, migratedTx));
     setTrips(tr);
     setDismissedSuggestions(ds);
@@ -1769,6 +1781,7 @@ function buildYearMonthGroups(source) {
   const landed = landedFlights(transactions, now);
   const perkPicks = openPicks(transactions, perks.done, today);
   const activePerks = perks.items.filter((p) => isActive(p, today)).sort(byExpiry);
+  const programNudge = programReminder(programs, today);
   const perkNudge = perkReminder(perks, perkPicks, today);
   const landedIds = new Set(landed.map((t) => t.id));
   const short = shortFlights(transactions);
@@ -2164,6 +2177,20 @@ function buildYearMonthGroups(source) {
 
       <div className="stack">
         {offlineNote}
+        {programNudge && !dismissedReminders.has(programNudge.id) && (
+          <div className="reminder-banner mail-banner">
+            <button onClick={() => setActiveModal("programs")}>
+              <Layers size={20} />
+              <span>
+                <strong>Your {programNudge.program.name} points expire {fmtShortDate(programNudge.date)}</strong>
+                <span className="muted">{programNudge.program.balance.toLocaleString()} points</span>
+              </span>
+            </button>
+            <button className="icon-btn" onClick={() => setDismissedReminders((prev) => new Set(prev).add(programNudge.id))} aria-label="Dismiss reminder">
+              <X size={16} />
+            </button>
+          </div>
+        )}
         {perkNudge && !dismissedReminders.has(perkNudge.id) && (
           <div className="reminder-banner mail-banner">
             <button onClick={() => setActiveModal("perks")}>
@@ -3225,6 +3252,15 @@ function buildYearMonthGroups(source) {
             <button
               className="menu-item"
               onClick={() => {
+                setActiveModal("programs");
+                setMenuOpen(false);
+              }}
+            >
+              <Layers size={16} /> Other programs
+            </button>
+            <button
+              className="menu-item"
+              onClick={() => {
                 setActiveModal("creditsList");
                 setMenuOpen(false);
               }}
@@ -3434,6 +3470,8 @@ function buildYearMonthGroups(source) {
           </TierBenefits>
         </Modal>
       )}
+
+      {activeModal === "programs" && <OtherPrograms programs={programs} today={today} fmt={fmtDate} onSave={persistPrograms} onClose={() => setActiveModal(null)} />}
 
       {activeModal === "perks" && (
         <Modal title="Your perks" onClose={() => setActiveModal(null)}>
