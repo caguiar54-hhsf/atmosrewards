@@ -741,6 +741,7 @@ export default function AtmosTracker({
   const [adding, setAdding] = useState(false); // the single-entry form, for card points and bonuses
   const [welcome, setWelcome] = useState(false); // first-time setup, for an account with nothing in it
   const [home, setHome] = useState("");
+  const [allCosts, setAllCosts] = useState(false);
   const [quick, setQuick] = useState(false); // the short form for points that aren't from a flight
   const [building, setBuilding] = useState(null); // the trip form: null, or { tripId, mail }
   const [inbox, setInbox] = useState([]); // forwarded trip emails waiting to be looked over
@@ -1564,29 +1565,6 @@ function buildYearMonthGroups(source) {
   // its bookings used. Never both, so the same points aren't counted twice.
   const tripPointsCost = (trip) => trip.costPoints || pointsUsedByTrip.get(trip.id) || 0;
 
-  const costChartData = useMemo(() => {
-    const map = new Map();
-    tripGroupsData.forEach((tg) => {
-      if (!tg.startDate) return;
-      const estValue = (tg.trip.costCash || 0) + (tripPointsCost(tg.trip) * CENTS_PER_POINT) / 100;
-      if (estValue <= 0) return;
-      const year = yearOf(tg.startDate);
-      if (!map.has(year)) map.set(year, { name: String(year), work: 0, personal: 0, unspecified: 0 });
-      const entry = map.get(year);
-      if (tg.trip.paidWork && tg.trip.paidPersonal) {
-        entry.work += estValue / 2;
-        entry.personal += estValue / 2;
-      } else if (tg.trip.paidWork) {
-        entry.work += estValue;
-      } else if (tg.trip.paidPersonal) {
-        entry.personal += estValue;
-      } else {
-        entry.unspecified += estValue;
-      }
-    });
-    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
-  }, [tripGroupsData, pointsUsedByTrip]);
-
   const plannedTripGroups = useMemo(() => {
     return trips
       .map((trip) => {
@@ -1607,6 +1585,36 @@ function buildYearMonthGroups(source) {
       .filter(Boolean)
       .sort((a, b) => (a.startDate || "").localeCompare(b.startDate || ""));
   }, [trips, plannedTransactions]);
+
+  // What trips cost, by the year they start. A trip counts as booked until its first flight is
+  // checked off.
+  const costChartData = useMemo(() => {
+    const map = new Map();
+    const add = (tg, booked) => {
+      if (!tg.startDate) return;
+      const estValue = (tg.trip.costCash || 0) + (tripPointsCost(tg.trip) * CENTS_PER_POINT) / 100;
+      if (estValue <= 0) return;
+      const year = yearOf(tg.startDate);
+      if (!map.has(year)) map.set(year, { year, name: String(year), work: 0, personal: 0, unspecified: 0, booked: 0 });
+      const entry = map.get(year);
+      if (booked) entry.booked += estValue;
+      else if (tg.trip.paidWork && tg.trip.paidPersonal) {
+        entry.work += estValue / 2;
+        entry.personal += estValue / 2;
+      } else if (tg.trip.paidWork) entry.work += estValue;
+      else if (tg.trip.paidPersonal) entry.personal += estValue;
+      else entry.unspecified += estValue;
+    };
+    // An award booking is in tripGroupsData as soon as its points are spent, before it's flown.
+    const flown = tripGroupsData.filter((tg) => tg.items.some((t) => !t.planned));
+    const taken = new Set(flown.map((tg) => tg.trip.id));
+    flown.forEach((tg) => add(tg, false));
+    plannedTripGroups.filter((tg) => !taken.has(tg.trip.id)).forEach((tg) => add(tg, true));
+    return Array.from(map.values()).sort((a, b) => b.year - a.year);
+  }, [tripGroupsData, plannedTripGroups, pointsUsedByTrip]);
+  const recentCosts = costChartData.filter((row) => row.year >= yearNow - 1);
+  // With nothing recent, show the older years rather than an empty card.
+  const olderCosts = recentCosts.length ? costChartData.length - recentCosts.length : 0;
 
   const ungroupedPlanned = useMemo(
     () => plannedTransactions.filter((t) => !t.tripId).sort((a, b) => (a.date < b.date ? -1 : 1)),
@@ -2301,15 +2309,13 @@ function buildYearMonthGroups(source) {
               <span>Trip costs</span>
               <span className="muted">By year</span>
             </div>
-            {costChartData
-              .slice()
-              .reverse()
-              .map((row) => {
-                const total = row.work + row.personal + row.unspecified;
+            {(allCosts || !olderCosts ? costChartData : recentCosts).map((row) => {
+                const total = row.work + row.personal + row.unspecified + row.booked;
                 const parts = [
                   ["Work", row.work, "cost-work"],
                   ["Personal", row.personal, "cost-personal"],
                   ["Not marked", row.unspecified, "cost-none"],
+                  ["Booked", row.booked, "cost-booked"],
                 ].filter(([, v]) => v > 0);
                 return (
                   <div className="cost-year" key={row.name}>
@@ -2334,6 +2340,11 @@ function buildYearMonthGroups(source) {
                 );
               })}
             <p className="hint">Points you spent are counted at about 1.4 cents each. Only trips with a cost are included.</p>
+            {olderCosts > 0 && (
+              <button className="link-btn cost-more" onClick={() => setAllCosts(!allCosts)}>
+                {allCosts ? "Show recent years" : "Show all years"}
+              </button>
+            )}
           </div>
         )}
       </div>
