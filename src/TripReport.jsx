@@ -2,7 +2,8 @@ import React, { useEffect, useState } from "react";
 import { Check, Copy, Printer, X } from "lucide-react";
 import { cityOf } from "./airports";
 import { fmtTime } from "./times";
-import { PLAN_TYPES, planDay, plansOf, planWhen } from "./Plans";
+import { planDay, plansOf, planWhen } from "./Plans";
+import { byGroup, byPayer, costItems, sumCosts } from "./costGroups";
 
 const money = (n) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
@@ -12,11 +13,10 @@ export default function TripReport({ trip, legs, dates, name, pointsUsed, onPurp
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
   const plans = plansOf(trip);
-  const costs = [
-    ...(trip.costCash ? [["Flights", trip.costCash]] : []),
-    ...plans.filter((p) => p.cost).map((p) => [`${PLAN_TYPES[p.type]?.name || "Other"}: ${p.name}`, p.cost]),
-  ];
-  const total = costs.reduce((s, [, v]) => s + v, 0);
+  const items = costItems(trip);
+  const groups = byGroup(items);
+  const total = sumCosts(items);
+  const paid = byPayer(items);
   const numbers = [
     ["Traveler", name],
     ["Dates", dates],
@@ -46,9 +46,10 @@ export default function TripReport({ trip, legs, dates, name, pointsUsed, onPurp
       ...(plans.length ? ["", "Hotel, car and events", ...plans.map((p) => [p.name, planWhen(p, "start"), planWhen(p, "end") && `to ${planWhen(p, "end")}`, p.confirmation && `confirmation ${p.confirmation}`].filter(Boolean).join(", "))] : []),
       "",
       "Costs",
-      ...costs.map(([k, v]) => `${k}: ${money(v)}`),
+      ...groups.flatMap((g) => [`${g.name}: ${money(g.amount)}`, ...(g.id === "flights" ? [] : g.items.map((c) => `  ${c.name}: ${money(c.amount)}`))]),
       ...(pointsUsed ? [`Points used: ${pointsUsed.toLocaleString()}`] : []),
       `Total: ${money(total)}`,
+      ...(paid.length > 1 ? paid.map(([k, v]) => `${k}: ${money(v)}`) : []),
     ]
       .join("\n")
       .replace(/\u00a0/g, " ");
@@ -111,11 +112,20 @@ export default function TripReport({ trip, legs, dates, name, pointsUsed, onPurp
         )}
         <section className="card report-block">
           <h3>Costs</h3>
-          {costs.map(([k, v], i) => (
-            <div key={i}>
-              <span>{k}</span>
-              <strong>{money(v)}</strong>
-            </div>
+          {groups.map((g) => (
+            <React.Fragment key={g.id}>
+              <div>
+                <span>{g.name}</span>
+                <strong>{money(g.amount)}</strong>
+              </div>
+              {g.id !== "flights" &&
+                g.items.map((c, i) => (
+                  <div className="report-item" key={i}>
+                    <span>{c.name}</span>
+                    <span>{money(c.amount)}</span>
+                  </div>
+                ))}
+            </React.Fragment>
           ))}
           {pointsUsed > 0 && (
             <div>
@@ -127,6 +137,13 @@ export default function TripReport({ trip, legs, dates, name, pointsUsed, onPurp
             <strong>Total</strong>
             <strong className="num">{money(total)}</strong>
           </div>
+          {paid.length > 1 &&
+            paid.map(([k, v]) => (
+              <div className="report-item" key={k}>
+                <span>{k}</span>
+                <span>{money(v)}</span>
+              </div>
+            ))}
         </section>
         {missing.length > 0 && <p className="hint no-print">This trip doesn't have {missing.join(" or ")} yet. You can add it under Edit on the trip.</p>}
         {error && (

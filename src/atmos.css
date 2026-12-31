@@ -374,9 +374,15 @@ body { margin: 0; background: var(--bg); }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 14px; color: var(--muted); }
 .legend span { display: inline-flex; align-items: center; gap: 7px; }
 .legend i { width: 10px; height: 10px; border-radius: 5px; }
-.cost-work { background: var(--accent); }
-.cost-personal { background: var(--ink); }
-.cost-none { background: var(--routes); }
+.cost-flights { background: var(--accent); }
+.cost-transport { background: var(--routes); }
+.cost-lodging { background: var(--ink); }
+.cost-other { background: var(--accent); opacity: 0.45; }
+.cost-groups { display: flex; flex-direction: column; gap: 4px; font-size: 15px; }
+.cost-groups span { display: flex; align-items: center; gap: 9px; }
+.cost-groups i { width: 10px; height: 10px; border-radius: 5px; }
+.cost-groups b { margin-left: auto; font-weight: 600; }
+.app-root .cost-year .hint { margin: 0; }
 
 /* ---------- controls ---------- */
 .btn {
@@ -857,7 +863,6 @@ body { margin: 0; background: var(--bg); }
 .welcome .save-btn { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .welcome-back { display: flex; justify-content: center; padding-top: 14px; }
 
-.cost-booked { background: repeating-linear-gradient(135deg, var(--accent) 0 3px, transparent 3px 7px), var(--track); }
 .app-root .cost-more { align-self: flex-start; margin: -6px 0 -8px -10px; }
 
 /* ---------- offline ---------- */
@@ -912,3 +917,14 @@ body { margin: 0; background: var(--bg); }
   .report .report-block textarea { color: #000; }
   .app-root .report .card { padding: 0; margin-bottom: 18px; break-inside: avoid; }
 }
+
+/* What the trip cost, by kind */
+.app-root .trip-costs { gap: 0; padding-top: 6px; padding-bottom: 6px; }
+.trip-costs > * { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; min-height: 48px; padding: 8px 0; text-align: left; }
+.app-root .trip-costs > button { margin: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+.trip-costs > * + * { border-top: 1px solid var(--line); }
+.trip-costs small { display: block; font-size: 13.5px; font-weight: 400; color: var(--muted); }
+.trip-costs .num { display: inline-flex; align-items: center; gap: 6px; text-align: right; }
+.trip-costs svg { flex-shrink: 0; color: var(--muted); }
+.trip-costs .link-text svg { color: inherit; }
+.report .report-item { padding-left: 14px; font-size: 14.5px; color: var(--muted); }

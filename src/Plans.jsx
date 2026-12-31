@@ -1,16 +1,16 @@
 import React, { useState } from "react";
-import { BedDouble, CalendarDays, Car, Check, MapPin, Pencil, Plus } from "lucide-react";
+import { BedDouble, CalendarDays, Car, CarTaxiFront, Check, MapPin, Pencil, Plus } from "lucide-react";
 import { fmtTime } from "./times";
 
 export const PLAN_TYPES = {
   hotel: { name: "Hotel", Icon: BedDouble, start: "Check in", end: "Check out" },
   car: { name: "Rental car", Icon: Car, start: "Pick up", end: "Return" },
+  ride: { name: "Ride, gas, parking", Icon: CarTaxiFront, start: "Date", end: "Until" },
   event: { name: "Event", Icon: CalendarDays, start: "Starts", end: "Ends" },
   other: { name: "Other", Icon: MapPin, start: "Starts", end: "Ends" },
 };
 export const plansOf = (trip) =>
   [...(trip?.plans || [])].sort((a, b) => `${a.start || "9999"}${a.startTime || ""}`.localeCompare(`${b.start || "9999"}${b.startTime || ""}`));
-export const plansCost = (trip) => (trip?.plans || []).reduce((s, p) => s + (p.cost || 0), 0);
 export const planDay = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 export const planWhen = (p, side) => (p[side] ? [planDay(p[side]), fmtTime(p[`${side}Time`])].filter(Boolean).join(", ") : "");
 
@@ -83,7 +83,7 @@ export function PlanList({ trip, onAdd, onEdit, money }) {
 
 export function PlanEditor({ plan, dates, notice, tripChoices, initialTripId, onSave, onDelete, onCancel }) {
   const [tripId, setTripId] = useState(initialTripId || "");
-  const [p, setP] = useState({ type: "hotel", name: "", start: dates?.start || "", startTime: "", end: dates?.end || "", endTime: "", address: "", confirmation: "", cost: "", notes: "", ...plan });
+  const [p, setP] = useState({ type: "hotel", name: "", start: dates?.start || "", startTime: "", end: dates?.end || "", endTime: "", address: "", confirmation: "", cost: "", paid: "", notes: "", ...plan });
   const [error, setError] = useState("");
   const set = (key) => (e) => {
     setError("");
@@ -138,7 +138,7 @@ export function PlanEditor({ plan, dates, notice, tripChoices, initialTripId, on
       </div>
       <label className="field">
         <span>Name</span>
-        <input value={p.name} onChange={set("name")} placeholder={{ hotel: "Hotel name", car: "Rental company", event: "Conference or dinner" }[p.type] || "What is it?"} />
+        <input value={p.name} onChange={set("name")} placeholder={{ hotel: "Hotel name", car: "Rental company", ride: "Uber, taxi or airport parking", event: "Conference or dinner" }[p.type] || "What is it?"} />
       </label>
       {["start", "end"].map((side) => (
         <div className="field-row plan-when" key={side}>
@@ -166,6 +166,15 @@ export function PlanEditor({ plan, dates, notice, tripChoices, initialTripId, on
           <input type="number" inputMode="decimal" min="0" step="0.01" value={p.cost} onChange={set("cost")} placeholder="Optional" />
         </label>
       </div>
+      <label className="field">
+        <span>Paid by</span>
+        <select value={p.paid} onChange={set("paid")}>
+          <option value="">Same as the trip</option>
+          <option value="work">Work</option>
+          <option value="personal">Personal</option>
+          <option value="both">Split between both</option>
+        </select>
+      </label>
       <label className="field">
         <span>Notes (optional)</span>
         <input value={p.notes} onChange={set("notes")} />

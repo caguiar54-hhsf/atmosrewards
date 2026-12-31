@@ -15,7 +15,9 @@ import Welcome from "./Welcome";
 import QuickPoints from "./QuickPoints";
 import Statement from "./Statement";
 import { isOffline, staleKeys, staleSince } from "./lib/offline";
-import { PlanEditor, PlanList, plansCost } from "./Plans";
+import { PlanEditor, PlanList } from "./Plans";
+import TripCosts from "./TripCosts";
+import { byGroup, byPayer, costItems, sumCosts } from "./costGroups";
 import TripReport from "./TripReport";
 import PointsOrCash from "./PointsOrCash";
 import YearPicture from "./YearPicture";
@@ -1648,18 +1650,13 @@ function buildYearMonthGroups(source) {
     const map = new Map();
     const add = (tg, booked) => {
       if (!tg.startDate) return;
-      const estValue = (tg.trip.costCash || 0) + plansCost(tg.trip) + (tripPointsCost(tg.trip) * CENTS_PER_POINT) / 100;
-      if (estValue <= 0) return;
+      const items = costItems(tg.trip, (tg.trip.costCash || 0) + (tripPointsCost(tg.trip) * CENTS_PER_POINT) / 100);
+      if (!items.length) return;
       const year = yearOf(tg.startDate);
-      if (!map.has(year)) map.set(year, { year, name: String(year), work: 0, personal: 0, unspecified: 0, booked: 0 });
+      if (!map.has(year)) map.set(year, { year, name: String(year), items: [], booked: 0 });
       const entry = map.get(year);
-      if (booked) entry.booked += estValue;
-      else if (tg.trip.paidWork && tg.trip.paidPersonal) {
-        entry.work += estValue / 2;
-        entry.personal += estValue / 2;
-      } else if (tg.trip.paidWork) entry.work += estValue;
-      else if (tg.trip.paidPersonal) entry.personal += estValue;
-      else entry.unspecified += estValue;
+      if (booked) entry.booked += sumCosts(items);
+      entry.items.push(...items.map((c) => ({ ...c, booked })));
     };
     // An award booking is in tripGroupsData as soon as its points are spent, before it's flown.
     const flown = tripGroupsData.filter((tg) => tg.items.some((t) => !t.planned));
@@ -1861,29 +1858,6 @@ function buildYearMonthGroups(source) {
     setBuilding(null);
     showToast(tripId === "new" ? "Trip added" : "Saved");
     if (id && id !== openTripId) openTrip(id);
-  };
-
-  const tripCostRow = (trip) => {
-    const cost = [
-      tripPointsCost(trip) ? `${tripPointsCost(trip).toLocaleString()} points` : "",
-      trip.costCash ? fmtMoney(trip.costCash) : "",
-    ].filter(Boolean);
-    const paidBy = [trip.paidWork && "Work", trip.paidPersonal && "Personal"].filter(Boolean).join(" and ");
-    return (
-      <button className="card cost-row" onClick={() => setActiveModal(`trip-edit-${trip.id}`)}>
-        <span>
-          Amount paid
-          {paidBy && <small>{paidBy}</small>}
-        </span>
-        {cost.length ? (
-          <strong className="num num-sm">{cost.join(" + ")}</strong>
-        ) : (
-          <span className="link-text">
-            <Plus size={16} /> Add
-          </span>
-        )}
-      </button>
-    );
   };
 
   const tripTags = (trip) => {
@@ -2380,36 +2354,33 @@ function buildYearMonthGroups(source) {
               <span className="muted">By year</span>
             </div>
             {(allCosts || !olderCosts ? costChartData : recentCosts).map((row) => {
-                const total = row.work + row.personal + row.unspecified + row.booked;
-                const parts = [
-                  ["Work", row.work, "cost-work"],
-                  ["Personal", row.personal, "cost-personal"],
-                  ["Not marked", row.unspecified, "cost-none"],
-                  ["Booked", row.booked, "cost-booked"],
-                ].filter(([, v]) => v > 0);
+                const groups = byGroup(row.items);
+                const paid = [...byPayer(row.items.filter((c) => !c.booked)), ...(row.booked ? [["Booked", row.booked]] : [])];
                 return (
                   <div className="cost-year" key={row.name}>
                     <div className="figure-row">
                       <span>{row.name}</span>
-                      <strong className="num num-sm">${Math.round(total).toLocaleString()}</strong>
+                      <strong className="num num-sm">${Math.round(sumCosts(row.items)).toLocaleString()}</strong>
                     </div>
                     <div className="split-bar">
-                      {parts.map(([name, v, cls]) => (
-                        <div key={name} className={cls} style={{ flexGrow: v }} />
+                      {groups.map((g) => (
+                        <div key={g.id} className={`cost-${g.id}`} style={{ flexGrow: g.amount }} />
                       ))}
                     </div>
-                    <div className="legend">
-                      {parts.map(([name, v, cls]) => (
-                        <span key={name}>
-                          <i className={cls} />
-                          {name} ${Math.round(v).toLocaleString()}
+                    <div className="cost-groups">
+                      {groups.map((g) => (
+                        <span key={g.id}>
+                          <i className={`cost-${g.id}`} />
+                          {g.name}
+                          <b>${Math.round(g.amount).toLocaleString()}</b>
                         </span>
                       ))}
                     </div>
+                    <p className="hint">{paid.map(([name, v]) => `${name} $${Math.round(v).toLocaleString()}`).join(", ")}</p>
                   </div>
                 );
               })}
-            <p className="hint">Points you spent are counted at about 1.4 cents each. Hotels, cars and events you add to a trip count too.</p>
+            <p className="hint">Points you spent are counted at about 1.4 cents each.</p>
             {olderCosts > 0 && (
               <button className="link-btn cost-more" onClick={() => setAllCosts(!allCosts)}>
                 {allCosts ? "Show recent years" : "Show all years"}
@@ -2460,7 +2431,12 @@ function buildYearMonthGroups(source) {
             { label: "Flights", value: String(openTripView.legs.length) },
           ]}
         />
-        {tripCostRow(openTripView.trip)}
+        <TripCosts
+          trip={openTripView.trip}
+          points={tripPointsCost(openTripView.trip)}
+          money={fmtMoney}
+          onFlights={() => setActiveModal(`trip-edit-${openTripView.trip.id}`)}
+        />
         <PlanList
           trip={openTripView.trip}
           money={fmtMoney}
