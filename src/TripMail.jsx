@@ -46,6 +46,7 @@ export default function TripMail({ account }) {
         Forward your Alaska or Hawaiian confirmation to this address, or send it here from Alaska's site. The trip shows up on Home for you to check before it's added.
         Forward a new one if your flights change.
       </p>
+      <p className="hint">Hotel and rental car confirmations work too. Forward them from your own email.</p>
       {address && <p className="mail-address">{address}</p>}
       <button className="btn btn-primary" disabled={!address} onClick={copy}>
         {copied ? <Check size={16} /> : <Copy size={16} />} {copied ? "Copied" : "Copy address"}

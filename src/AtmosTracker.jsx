@@ -21,6 +21,8 @@ import PointsOrCash from "./PointsOrCash";
 import YearPicture from "./YearPicture";
 import TripMail from "./TripMail";
 import { loadInbox, MAIL_DOMAIN, mailTitle, removeMail } from "./mailbox";
+import { mergePlan, planFromEmail, tripForPlan } from "./planEmail";
+import { parseTripEmail } from "./tripEmail";
 import PointsCheck from "./PointsCheck";
 import { expected, fillShort, landedFlights, postFlight, shortFlights, startsJourney } from "./postedPoints";
 import { defaultGoal, PlanBar, planProgress, StatusPlanner } from "./Planner";
@@ -748,7 +750,7 @@ export default function AtmosTracker({
   const [welcome, setWelcome] = useState(false); // first-time setup, for an account with nothing in it
   const [home, setHome] = useState("");
   const [offlineSince, setOfflineSince] = useState(null); // when the copy on screen was saved, if it is one
-  const [editingPlan, setEditingPlan] = useState(null); // a hotel, car or event: { tripId, plan }
+  const [editingPlan, setEditingPlan] = useState(null); // a hotel, car or event: { tripId, plan, mail, notice }
   const [allCosts, setAllCosts] = useState(false);
   const [quick, setQuick] = useState(false); // the short form for points that aren't from a flight
   const [building, setBuilding] = useState(null); // the trip form: null, or { tripId, mail }
@@ -1120,6 +1122,19 @@ export default function AtmosTracker({
     const trip = { id: uid(), name: name.trim() || "Untitled trip" };
     persistTrips([...trips, trip]);
     assignTxToTrip(txIds, trip.id);
+  };
+
+  // A forwarded email opens in the flight form, or in the hotel and car form if that's what it is.
+  const openMail = (mail) => {
+    const found = planFromEmail(mail, today, parseTripEmail(mail.text, today).legs.length > 0);
+    if (!found) return setBuilding({ tripId: "new", mail });
+    const again = mergePlan(found.plan, trips);
+    const kind = found.plan.type === "car" ? "rental car" : "hotel";
+    const missing = found.missing;
+    let notice = `This looks like a ${kind}, but its dates couldn't be read. Fill in what you need.`;
+    if (again) notice = `You already have this ${kind}. Check what changed, then save.`;
+    else if (missing) notice = missing.length ? `Read from your email. It didn't show ${missing.join(" or ")}, so add that if you have it.` : "Read from your email. Check it, then save.";
+    return setEditingPlan({ tripId: again?.tripId || tripForPlan(found.plan, tripViews), plan: again?.plan || found.plan, mail, notice });
   };
 
   const updateTrip = (id, patch) => {
@@ -2193,7 +2208,7 @@ function buildYearMonthGroups(source) {
         )}
         {inbox.map((m) => (
           <div className="reminder-banner mail-banner" key={m.key}>
-            <button onClick={() => setBuilding({ tripId: "new", mail: m })}>
+            <button onClick={() => openMail(m)}>
               <Mail size={20} />
               <span>
                 <strong>Trip email to look over</strong>
@@ -3405,23 +3420,37 @@ function buildYearMonthGroups(source) {
       )}
 
       {editingPlan && (
-        <Modal title={editingPlan.plan ? "Edit" : "Add to trip"} onClose={() => setEditingPlan(null)}>
+        <Modal title={editingPlan.mail ? "From your email" : editingPlan.plan ? "Edit" : "Add to trip"} onClose={() => setEditingPlan(null)}>
           <PlanEditor
             plan={editingPlan.plan}
+            notice={editingPlan.notice}
+            initialTripId={editingPlan.tripId}
+            tripChoices={
+              editingPlan.mail &&
+              [...tripViews]
+                .sort((a, b) => (b.startDate || "").localeCompare(a.startDate || ""))
+                .map((v) => ({ id: v.trip.id, label: `${v.trip.name}${v.startDate ? `, ${fmtDate(v.startDate)}` : ""}` }))
+            }
             dates={(() => {
               const v = tripViews.find((x) => x.trip.id === editingPlan.tripId);
               return { start: v?.startDate || "", end: v?.endDate || "" };
             })()}
-            onSave={(plan) => {
-              const plans = trips.find((t) => t.id === editingPlan.tripId)?.plans || [];
-              updateTrip(editingPlan.tripId, {
-                plans: plan.id ? plans.map((x) => (x.id === plan.id ? plan : x)) : [...plans, { ...plan, id: uid() }],
+            onSave={(plan, tripId) => {
+              const { mail, tripId: from } = editingPlan;
+              const saved = plan.id ? plan : { ...plan, id: uid() };
+              const next = trips.map((t) => {
+                const plans = t.plans || [];
+                if (t.id === tripId) return { ...t, plans: plans.some((x) => x.id === saved.id) ? plans.map((x) => (x.id === saved.id ? saved : x)) : [...plans, saved] };
+                return t.id === from && plans.some((x) => x.id === saved.id) ? { ...t, plans: plans.filter((x) => x.id !== saved.id) } : t;
               });
+              persistTrips(next);
               setEditingPlan(null);
-              showToast(plan.id ? "Changes saved" : "Added");
+              if (mail) dropMail(mail);
+              showToast(mail ? `Saved to ${trips.find((t) => t.id === tripId)?.name || "your trip"}` : plan.id ? "Changes saved" : "Added");
             }}
             onDelete={
-              editingPlan.plan &&
+              editingPlan.plan?.id &&
+              !editingPlan.mail &&
               (() => {
                 const plans = trips.find((t) => t.id === editingPlan.tripId)?.plans || [];
                 updateTrip(editingPlan.tripId, { plans: plans.filter((x) => x.id !== editingPlan.plan.id) });

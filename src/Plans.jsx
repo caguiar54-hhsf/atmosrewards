@@ -81,7 +81,8 @@ export function PlanList({ trip, onAdd, onEdit, money }) {
   );
 }
 
-export function PlanEditor({ plan, dates, onSave, onDelete, onCancel }) {
+export function PlanEditor({ plan, dates, notice, tripChoices, initialTripId, onSave, onDelete, onCancel }) {
+  const [tripId, setTripId] = useState(initialTripId || "");
   const [p, setP] = useState({ type: "hotel", name: "", start: dates?.start || "", startTime: "", end: dates?.end || "", endTime: "", address: "", confirmation: "", cost: "", notes: "", ...plan });
   const [error, setError] = useState("");
   const set = (key) => (e) => {
@@ -98,10 +99,35 @@ export function PlanEditor({ plan, dates, onSave, onDelete, onCancel }) {
     e.preventDefault();
     if (!p.name.trim()) return setError(`Add a name for this ${type.name.toLowerCase() === "other" ? "plan" : type.name.toLowerCase()}.`);
     if (p.start && p.end && p.end < p.start) return setError("The end date is before the start date.");
-    return onSave({ ...p, name: p.name.trim(), address: p.address.trim(), confirmation: p.confirmation.trim(), notes: p.notes.trim(), cost: Math.max(0, Number(p.cost) || 0) });
+    if (tripChoices && !tripId) return setError("Choose which trip this belongs to.");
+    return onSave({ ...p, name: p.name.trim(), address: p.address.trim(), confirmation: p.confirmation.trim(), notes: p.notes.trim(), cost: Math.max(0, Number(p.cost) || 0) }, tripId);
   };
   return (
     <form className="add-card compact" onSubmit={save}>
+      {notice && (
+        <p className="form-notice" role="status">
+          {notice}
+        </p>
+      )}
+      {tripChoices && (
+        <label className="field">
+          <span>Trip</span>
+          <select
+            value={tripId}
+            onChange={(e) => {
+              setError("");
+              setTripId(e.target.value);
+            }}
+          >
+            <option value="">Choose a trip</option>
+            {tripChoices.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <div className="source-list" role="group" aria-label="Type">
         {Object.entries(PLAN_TYPES).map(([id, t]) => (
           <button type="button" key={id} aria-pressed={p.type === id} onClick={() => pickType(id)}>
