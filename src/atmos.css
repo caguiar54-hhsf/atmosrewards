@@ -770,3 +770,44 @@ body { margin: 0; background: var(--bg); }
 .palette-swatch { flex-shrink: 0; display: flex; align-items: center; justify-content: center; gap: 6px; width: 76px; height: 52px; border-radius: 14px; background: var(--s1); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); }
 .palette-swatch i { width: 18px; height: 18px; border-radius: 9px; background: var(--s2); }
 .palette-swatch i + i { background: var(--s3); }
+
+/* ---------- statement ---------- */
+.app-root .statement-link { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; margin: 0 0 -8px -10px; }
+.statement-period { display: flex; flex-wrap: wrap; gap: 10px; }
+.statement-top { gap: 2px; }
+.statement-top .pass-fact-label { margin-top: 12px; }
+.app-root .statement-earned { font-size: 60px; line-height: 1.2; }
+.app-root .statement-sums { gap: 0; }
+.statement-sums > div { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 44px; }
+.statement-sums > div + div { border-top: 1px solid var(--line); }
+.statement-end span { font-weight: 600; }
+.statement-month { padding: 4px 20px; border-radius: 24px; background: var(--panel); }
+.statement-month .group-heading:disabled { opacity: 1; }
+.statement table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.statement thead th { position: sticky; top: 0; z-index: 1; padding: 8px 0; background: var(--panel); font-size: 13px; font-weight: 400; color: var(--muted); text-align: right; }
+.statement thead th:first-child, .statement td:first-child { text-align: left; }
+.statement tbody tr:first-child, .statement tfoot tr:first-child { border-top: 1px solid var(--line); }
+.statement tbody th, .statement tfoot th { padding: 10px 0 0; text-align: left; font-weight: 500; font-size: 15px; overflow-wrap: anywhere; }
+.statement tbody th small { display: block; font-size: 13.5px; font-weight: 400; color: var(--muted); }
+.statement td { padding: 2px 0 10px; font-family: var(--figures); font-weight: 600; font-size: 19px; text-align: right; }
+.statement tfoot th { font-weight: 600; }
+.statement .tx-ident { font-weight: 400; }
+
+@media print {
+  @page { margin: 14mm; }
+  :root { --bg: #fff; --panel: #fff; --ink: #000; --muted: #444; --line: #ccc; color-scheme: light; }
+  html, body { background: #fff !important; }
+  .app-root:has(.statement) { max-width: none; min-height: 0; }
+  .app-root:has(.statement)::before, .no-print { display: none !important; }
+  .app-root:has(.statement) > *:not(.statement) { display: none !important; }
+  .statement { position: static; overflow: visible; display: block; }
+  .statement .sheet-body { max-width: none; padding: 0; display: block; }
+  .statement .sheet-body > * { margin-bottom: 12px; }
+  .statement .pass { --p-bg: #fff; --p-muted: #444; --p-line: #999; color: #000; border: 1px solid #ccc; }
+  .app-root .statement .pass-solid { color: #000; }
+  .statement .pass-perf::before { border-top-color: #999; }
+  .statement .card, .statement-month { padding: 0; }
+  .statement thead th { position: static; }
+  .statement tbody, .statement tfoot, .statement .group-heading { break-inside: avoid; }
+  .statement .group-heading { break-after: avoid; }
+}

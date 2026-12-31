@@ -41,8 +41,11 @@ export function openPicks(transactions, done, today) {
           if (sum >= m.at && !reached[m.at]) reached[m.at] = t.date;
         });
       });
+    // Bonus points you chose show up in your activity: "SPECIAL SERVICES PERKS BONUS POINTS 10K 750 POINTS".
+    const posted = (at) =>
+      transactions.filter((t) => (t.date || "").startsWith(`${y}-`) && new RegExp(`\\bPERKS\\b.*\\b${at / 1000}K\\b`, "i").test(t.description || "")).length;
     return milestonesFor(y)
-      .filter((m) => reached[m.at] && !done[`${y}-${m.at}`])
+      .filter((m) => reached[m.at] && !done[`${y}-${m.at}`] && posted(m.at) < m.pick)
       .map((m) => ({ key: `${y}-${m.at}`, year: y, ...m, reached: reached[m.at], by: addDays(reached[m.at], PICK_DAYS) }))
       .filter((m) => y === year || m.by >= today);
   });

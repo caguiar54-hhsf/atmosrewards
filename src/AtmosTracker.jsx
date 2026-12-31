@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { ArrowLeft, Gift, Palette, Mail, CalendarPlus, ChevronRight, Plus, Trash2, X, Award, Loader2, Sparkles, Upload, Check, Pencil, ChevronDown, Menu, LogOut, User, Camera, KeyRound, Plane, Search, Download, Star, MapPin, Briefcase, CreditCard, Sun, Moon, Route, Ruler } from "lucide-react";
+import { ArrowLeft, ReceiptText, Gift, Palette, Mail, CalendarPlus, ChevronRight, Plus, Trash2, X, Award, Loader2, Sparkles, Upload, Check, Pencil, ChevronDown, Menu, LogOut, User, Camera, KeyRound, Plane, Search, Download, Star, MapPin, Briefcase, CreditCard, Sun, Moon, Route, Ruler } from "lucide-react";
 import { BoardingPass, FlightArc, Modal, RouteMap, TierGauge, Trend } from "./ui";
 import { AIRPORTS, autoDescription, cityOf, searchAirports } from "./airports";
 import TripBuilder, { makeEstimator } from "./TripBuilder";
@@ -11,6 +11,7 @@ import { matchImport } from "./importMatch";
 import Perks from "./Perks";
 import { byExpiry, emptyPerks, isActive, left, openPicks, perkReminder } from "./perkRules";
 import { cachedPalette, cachePalette, paletteById, PALETTES } from "./palettes";
+import Statement from "./Statement";
 import TripMail from "./TripMail";
 import { loadInbox, MAIL_DOMAIN, mailTitle, removeMail } from "./mailbox";
 import PointsCheck from "./PointsCheck";
@@ -2226,6 +2227,9 @@ function buildYearMonthGroups(source) {
               </span>
             ) : null}
           </div>
+          <button className="link-btn statement-link" onClick={() => setActiveModal("statement")}>
+            See your statement <ChevronRight size={16} />
+          </button>
         </div>
 
         {goals.map((g) => {
@@ -3029,6 +3033,15 @@ function buildYearMonthGroups(source) {
             <button
               className="menu-item"
               onClick={() => {
+                setActiveModal("statement");
+                setMenuOpen(false);
+              }}
+            >
+              <ReceiptText size={16} /> Statement
+            </button>
+            <button
+              className="menu-item"
+              onClick={() => {
                 setActiveModal("perks");
                 setMenuOpen(false);
               }}
@@ -3259,6 +3272,19 @@ function buildYearMonthGroups(source) {
             onSave={persistPerks}
           />
         </Modal>
+      )}
+
+      {activeModal === "statement" && (
+        <Statement
+          counted={confirmedTransactions}
+          opening={openingBalance}
+          today={today}
+          name={user?.fullName}
+          titleOf={(t) => rowTitle(t, false)}
+          dateOf={fmtDate}
+          onDownload={(file, text) => downloadTextFile(file, text, "text/csv")}
+          onClose={() => setActiveModal(null)}
+        />
       )}
 
       {activeModal === "colors" && (
