@@ -63,8 +63,59 @@ export function FlightArc() {
 // Four flights go two by two on a phone, where a landing time wouldn't fit in a quarter.
 const seatColumns = (n) => ({ "--cols": n === 4 ? 2 : Math.min(n, 3), "--cols-wide": n <= 6 ? n : Math.min(6, Math.ceil(n / 2)) });
 
+// A time as "8:29" in the tall figures with a small "am".
+function Clock({ time }) {
+  const [figures, half] = time.split("\u00a0");
+  return (
+    <span className="tl-time">
+      {time ? (
+        <>
+          <strong>{figures}</strong> {half}
+        </>
+      ) : (
+        <span className="tl-blank">No time</span>
+      )}
+    </span>
+  );
+}
+
+// Every flight from top to bottom: leave, land, and the time to connect in between.
+function Timeline({ flights }) {
+  return (
+    <span className="tl">
+      {flights.map((f) => (
+        <span className="tl-flight" key={f.key}>
+          {f.day && <span className="tl-day">{f.day}</span>}
+          <span className="tl-stop tl-leave">
+            <Clock time={f.leaves} />
+            <span className="tl-place">Leave {f.from}</span>
+            {f.seat && (
+              <span className="tl-seat">
+                <small>Seat</small> <strong>{f.seat}</strong>
+              </span>
+            )}
+          </span>
+          <span className="tl-between">
+            <span className="tl-note">{f.note}</span>
+          </span>
+          <span className="tl-stop tl-land">
+            <Clock time={f.lands} />
+            <span className="tl-place">Land in {f.to}</span>
+            {f.dayShift !== 0 && <span className="tl-note tl-shift">{f.dayShift > 0 ? "next day" : "day before"}</span>}
+          </span>
+          {f.wait && (
+            <span className="tl-between tl-wait">
+              <span className="tl-note">{f.wait} to connect</span>
+            </span>
+          )}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 // A trip as a boarding pass. `solid` is the inverted, highlighted version.
-export function BoardingPass({ title, dates, from, to, facts, codes, seats = [], solid, onClick, tag }) {
+export function BoardingPass({ title, dates, from, to, facts, codes, seats = [], timeline, solid, onClick, tag }) {
   const Tag = onClick ? "button" : "div";
   return (
     <Tag className={`pass ${solid ? "pass-solid" : ""}`} onClick={onClick}>
@@ -109,7 +160,8 @@ export function BoardingPass({ title, dates, from, to, facts, codes, seats = [],
           )}
         </span>
       )}
-      {seats.some((s) => s.seat || s.leaves || s.lands) && (
+      {timeline && <Timeline flights={timeline} />}
+      {!timeline && seats.some((s) => s.seat || s.leaves || s.lands) && (
         <span className="pass-seats">
           <span className="pass-fact-label">{seats.some((s) => s.seat) ? (seats.length === 1 ? "Seat" : "Seats") : seats.length === 1 ? "Flight" : "Flights"}</span>
           <span className="pass-seat-list" style={seatColumns(seats.length)}>

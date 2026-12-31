@@ -427,7 +427,7 @@ const legsOf = (items) =>
   items
     .map((t) => ({ t, r: getRoute(t) }))
     .filter(({ r }) => r)
-    .map(({ t, r }) => ({ from: r.origin, to: r.dest, date: t.date, id: t.id, seat: t.seat, departs: t.departs, arrives: t.arrives }));
+    .map(({ t, r }) => ({ from: r.origin, to: r.dest, date: t.date, id: t.id, seat: t.seat, departs: t.departs, arrives: t.arrives, flight: t.flightNumber }));
 
 // Legs flown on the same day may have been saved in any order, so put each one after the leg
 // that landed where it takes off.
@@ -1596,6 +1596,31 @@ function buildYearMonthGroups(source) {
       lands: fmtTime(l.arrives),
       dayShift: flightTimes({ ...l, origin: l.from, destination: l.to })?.days || 0,
     }));
+  // The trip hour by hour for the pass on Home and on the trip page. The Trips list keeps the short
+  // version, and so does a trip with no times saved.
+  const timelineFor = (v) => {
+    if (!v.legs.some((l) => l.departs || l.arrives)) return null;
+    const flights = v.legs.map((l) => ({ ...l, origin: l.from, destination: l.to, flightNumber: l.flight }));
+    return flights.map((f, i) => {
+      const times = flightTimes(f);
+      const wait = layover(f, flights[i + 1]);
+      return {
+        key: f.id,
+        day:
+          isValidISODate(f.date) && f.date !== flights[i - 1]?.date
+            ? new Date(f.date + "T00:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })
+            : "",
+        leaves: fmtTime(f.departs),
+        lands: fmtTime(f.arrives),
+        from: cityOf(f.origin) || f.origin,
+        to: cityOf(f.destination) || f.destination,
+        note: [f.flightNumber, times && fmtLength(times.minutes)].filter(Boolean).join(", "),
+        dayShift: times?.days || 0,
+        seat: f.seat,
+        wait: wait ? fmtLength(wait) : "",
+      };
+    });
+  };
   // "Next trip, leaves Jan 5 at 8:29 am". Once you're on the way, it moves on to the next flight.
   const nextTripTag = (v) => {
     const flight = v.items.find((t) => t.planned && t.departs && t.date >= today);
@@ -1992,7 +2017,7 @@ function buildYearMonthGroups(source) {
         </button>
 
         {featuredTrip ? (
-          passFor(featuredTrip, { solid: true, tag: nextTrip ? nextTripTag(featuredTrip) : null })
+          passFor(featuredTrip, { solid: true, timeline: timelineFor(featuredTrip), tag: nextTrip ? nextTripTag(featuredTrip) : null })
         ) : (
           <div className="card empty-card">
             <span className="display-sm">{transactions.length ? "No trips yet" : "Log your first flight"}</span>
@@ -2165,6 +2190,7 @@ function buildYearMonthGroups(source) {
           solid
           codes={codesFor(openTripView.trip)}
           seats={seatsFor(openTripView)}
+          timeline={timelineFor(openTripView)}
           from={openTripView.from}
           to={openTripView.to}
           facts={[
