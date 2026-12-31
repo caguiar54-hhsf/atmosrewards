@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, ChevronRight, ClipboardPaste, Plus, Repeat, Trash2, X } from "lucide-react";
+import { ArrowRight, ChevronRight, ClipboardPaste, CreditCard, Plus, Repeat, Trash2, X } from "lucide-react";
 import { FlightArc, Modal } from "./ui";
 import { flightTimes, fmtLength, timesLine } from "./times";
 import { airportDistance } from "./geo";
@@ -442,9 +442,16 @@ export default function TripBuilder({ initialTripId, initialEmail, trips, transa
         </div>
 
         {legs.length === 0 && (
-          <button className="btn btn-ghost" onClick={() => setPasting(true)}>
-            <ClipboardPaste size={18} /> Paste a confirmation email
-          </button>
+          <div className="trip-starts">
+            <button className="btn btn-ghost" onClick={() => setPasting(true)}>
+              <ClipboardPaste size={18} /> Paste a confirmation email
+            </button>
+            {onOther && (
+              <button className="btn btn-ghost" onClick={onOther}>
+                <CreditCard size={18} /> Add card points or a bonus
+              </button>
+            )}
+          </div>
         )}
         {notice && (
           <p className="form-notice" role="status">
@@ -718,11 +725,6 @@ export default function TripBuilder({ initialTripId, initialEmail, trips, transa
           </>
         )}
 
-        {legs.length === 0 && (
-          <button className="link-btn" onClick={onOther}>
-            Log card points or a bonus instead
-          </button>
-        )}
         {error && (
           <p className="form-error" role="alert">
             {error}

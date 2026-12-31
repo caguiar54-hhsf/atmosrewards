@@ -811,3 +811,24 @@ body { margin: 0; background: var(--bg); }
   .statement tbody, .statement tfoot, .statement .group-heading { break-inside: avoid; }
   .statement .group-heading { break-after: avoid; }
 }
+
+/* ---------- quick points ---------- */
+.source-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.source-list button { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 18px; border: 0; border-radius: 24px; background: var(--panel); font-size: 15px; font-weight: 500; }
+.app-root .source-list button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.source-name { display: flex; flex-direction: column; gap: 2px; padding: 12px 20px 8px; border-radius: 20px; background: var(--panel); }
+.source-name span { font-size: 13px; color: var(--muted); }
+.source-name input { height: 36px; padding: 0; border: 0; background: none; font-size: 17px; }
+.quick-fields { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); align-items: end; gap: 16px; padding: 18px 20px 4px; }
+.quick-fields label, .quick-date label, .quick-balance { display: flex; flex-direction: column; min-width: 0; }
+.quick-fields span, .quick-date label span, .quick-balance span { font-size: 13px; color: var(--p-muted); }
+.quick-fields input { height: 72px; font-size: 56px; }
+.quick-fields label + label input { height: 56px; margin-top: 4px; font-size: 40px; }
+.quick-date { display: flex; justify-content: space-between; gap: 16px; padding: 0 20px 14px; }
+.quick-date input { height: 36px; font-size: 21px; appearance: none; -webkit-appearance: none; }
+.quick-balance { text-align: right; }
+.quick-balance strong { font-family: var(--figures); font-size: 21px; line-height: 36px; }
+.last-time { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; padding: 12px 20px; border: 0; border-radius: 20px; background: var(--panel); text-align: left; font-size: 14px; color: var(--muted); }
+.last-time > span:first-child { display: flex; flex-direction: column; }
+.last-time strong { font-size: 16px; color: var(--ink); }
+.trip-starts { display: flex; flex-direction: column; gap: 10px; }

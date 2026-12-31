@@ -11,6 +11,7 @@ import { matchImport } from "./importMatch";
 import Perks from "./Perks";
 import { byExpiry, emptyPerks, isActive, left, openPicks, perkReminder } from "./perkRules";
 import { cachedPalette, cachePalette, paletteById, PALETTES } from "./palettes";
+import QuickPoints from "./QuickPoints";
 import Statement from "./Statement";
 import TripMail from "./TripMail";
 import { loadInbox, MAIL_DOMAIN, mailTitle, removeMail } from "./mailbox";
@@ -737,6 +738,7 @@ export default function AtmosTracker({
   const [groupingSuggestion, setGroupingSuggestion] = useState(null); // chain being named, or 'selection'
   const [lastDeleted, setLastDeleted] = useState(null); // { tx, timeoutId }
   const [adding, setAdding] = useState(false); // the single-entry form, for card points and bonuses
+  const [quick, setQuick] = useState(false); // the short form for points that aren't from a flight
   const [building, setBuilding] = useState(null); // the trip form: null, or { tripId, mail }
   const [inbox, setInbox] = useState([]); // forwarded trip emails waiting to be looked over
   const refreshInbox = async () => {
@@ -2886,8 +2888,26 @@ function buildYearMonthGroups(source) {
           onClose={() => setBuilding(null)}
           onOther={() => {
             setBuilding(null);
+            setQuick(true);
+          }}
+        />
+      )}
+
+      {quick && (
+        <QuickPoints
+          transactions={transactions}
+          balance={balance}
+          today={today}
+          dateOf={fmtDate}
+          onSave={(tx) => {
+            setQuick(false);
+            saveEntry(tx);
+          }}
+          onFlight={() => {
+            setQuick(false);
             setAdding(true);
           }}
+          onClose={() => setQuick(false)}
         />
       )}
 
