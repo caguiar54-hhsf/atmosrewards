@@ -1,6 +1,8 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { buildRouteMap, placeLabels, routeKey } from "./geo";
+import { regionsFor } from "./regions";
+import REGIONS from "./regions.json";
 
 const fmtSigned = (n) => `${n >= 0 ? "+" : ""}${n.toLocaleString()}`;
 
@@ -115,6 +117,34 @@ function Timeline({ flights }) {
 }
 
 // A trip as a boarding pass. `solid` is the inverted, highlighted version.
+// The outline of a state, country or island, drawn as large as the space beside the code allows.
+function Outline({ region, className }) {
+  const { w, h, d } = REGIONS[region];
+  return (
+    <svg className={`outline ${className}`} viewBox={`0 0 ${w} ${h}`} style={{ "--w": w / 100, "--h": h / 100 }}>
+      <path d={d} />
+    </svg>
+  );
+}
+
+// The arrow on a boarding pass, flying between the two places. Falls back to the plain arrow
+// when either airport isn't one the app has an outline for.
+function RegionArc({ from, to }) {
+  const [a, b] = regionsFor(from, to);
+  if (!REGIONS[a] || !REGIONS[b]) return <FlightArc />;
+  return (
+    <span className="region-arc" aria-hidden="true">
+      <Outline region={a} className="outline-from" />
+      <svg className="region-flight" viewBox="0 0 68 30">
+        <path className="arc-rest" d="M4 26Q34 -6 64 26" />
+        <path className="arc-done" d="M4 26Q19 10 34 10" />
+        <path className="arc-plane" d="M44 10 28 3.5 32 10 28 16.5z" />
+      </svg>
+      <Outline region={b} className="outline-to" />
+    </span>
+  );
+}
+
 export function BoardingPass({ title, dates, from, to, facts, codes, seats = [], timeline, solid, onClick, tag }) {
   const Tag = onClick ? "button" : "div";
   return (
@@ -130,7 +160,7 @@ export function BoardingPass({ title, dates, from, to, facts, codes, seats = [],
         {from && to && (
           <span className="pass-route">
             <span>{from}</span>
-            <FlightArc />
+            <RegionArc from={from} to={to} />
             <span>{to}</span>
           </span>
         )}

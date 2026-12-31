@@ -217,6 +217,11 @@ body { margin: 0; background: var(--bg); }
 .pass-tag { margin-top: 4px; font-weight: 600; color: var(--p-accent); }
 .pass-route { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-family: var(--figures); font-weight: 600; font-size: 50px; line-height: 1.32; }
 .flight-arc { flex: 0 1 130px; min-width: 60px; height: 42px; fill: none; }
+.region-arc { --size: 44px; flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 5px; }
+.outline { flex: none; width: calc(var(--size) * var(--w)); height: calc(var(--size) * var(--h)); overflow: visible; }
+.outline-from { fill: var(--p-accent); }
+.outline-to { fill: var(--p-rest); }
+.region-flight { flex: 0 1 68px; min-width: 30px; height: 30px; fill: none; }
 .arc-done { stroke: var(--p-accent); stroke-width: 2.5; stroke-linecap: round; }
 .arc-rest { stroke: var(--p-rest); stroke-width: 2; stroke-dasharray: 1 6; stroke-linecap: round; }
 .arc-a, .arc-plane { fill: var(--p-accent); }
@@ -524,6 +529,7 @@ body { margin: 0; background: var(--bg); }
   .points-field span { font-size: 12px; }
   .code-field { flex-basis: 84px; }
   .flight-arc { min-width: 36px; }
+  .region-arc { --size: 26px; gap: 3px; }
   .code-field input { font-size: 44px; }
   .pass-fields { gap: 10px; }
   .pass-fields input { font-size: 18px; }
