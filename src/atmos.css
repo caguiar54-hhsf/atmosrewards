@@ -207,7 +207,7 @@ body { margin: 0; background: var(--bg); }
   position: absolute; z-index: 2; left: 20px; right: 20px; top: calc(20px + env(safe-area-inset-top));
   display: flex; align-items: center; justify-content: space-between;
 }
-.wordmark { font-family: var(--display); font-weight: 500; font-size: 15px; }
+.wordmark { font-family: var(--display); font-weight: 500; font-size: 24px; line-height: 1.2; }
 .hero { padding: calc(250px + env(safe-area-inset-top)) 20px 16px; }
 .hero-points { position: relative; z-index: 1; }
 .big-number { margin: 0; font-family: var(--figures); font-weight: 600; font-size: clamp(76px, 25vw, 104px); line-height: 1.3; letter-spacing: -0.02em; }
