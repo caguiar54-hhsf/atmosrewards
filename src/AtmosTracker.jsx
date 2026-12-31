@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { ArrowLeft, ReceiptText, Gift, Palette, Mail, CalendarPlus, ChevronRight, Plus, Trash2, X, Award, Loader2, Sparkles, Upload, Check, Pencil, ChevronDown, Menu, LogOut, User, Camera, KeyRound, Plane, Search, Download, Star, MapPin, Briefcase, CreditCard, Sun, Moon, Route, Ruler } from "lucide-react";
+import { ArrowLeft, CloudOff, ReceiptText, Gift, Palette, Mail, CalendarPlus, ChevronRight, Plus, Trash2, X, Award, Loader2, Sparkles, Upload, Check, Pencil, ChevronDown, Menu, LogOut, User, Camera, KeyRound, Plane, Search, Download, Star, MapPin, Briefcase, CreditCard, Sun, Moon, Route, Ruler } from "lucide-react";
 import { BoardingPass, FlightArc, Modal, RouteMap, TierGauge, Trend } from "./ui";
 import { AIRPORTS, autoDescription, cityOf, searchAirports } from "./airports";
 import TripBuilder, { makeEstimator } from "./TripBuilder";
@@ -14,6 +14,7 @@ import { cachedPalette, cachePalette, paletteById, PALETTES } from "./palettes";
 import Welcome from "./Welcome";
 import QuickPoints from "./QuickPoints";
 import Statement from "./Statement";
+import { isOffline, staleKeys, staleSince } from "./lib/offline";
 import TripMail from "./TripMail";
 import { loadInbox, MAIL_DOMAIN, mailTitle, removeMail } from "./mailbox";
 import PointsCheck from "./PointsCheck";
@@ -28,6 +29,7 @@ const CENTS_PER_POINT = 1.4;
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 // Local calendar date. (toISOString would give tomorrow's date every afternoon in Hawaii.)
+const localDay = (ms) => new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(ms));
 const todayISO = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -741,6 +743,7 @@ export default function AtmosTracker({
   const [adding, setAdding] = useState(false); // the single-entry form, for card points and bonuses
   const [welcome, setWelcome] = useState(false); // first-time setup, for an account with nothing in it
   const [home, setHome] = useState("");
+  const [offlineSince, setOfflineSince] = useState(null); // when the copy on screen was saved, if it is one
   const [allCosts, setAllCosts] = useState(false);
   const [quick, setQuick] = useState(false); // the short form for points that aren't from a flight
   const [building, setBuilding] = useState(null); // the trip form: null, or { tripId, mail }
@@ -860,6 +863,39 @@ export default function AtmosTracker({
     const onShow = () => document.visibilityState === "visible" && refreshInbox();
     document.addEventListener("visibilitychange", onShow);
     return () => document.removeEventListener("visibilitychange", onShow);
+  }, []);
+
+  // Without a connection the app shows the copy saved on this device. It looks for the account again
+  // when the connection returns, when you come back to the app, and every half minute.
+  const reconnect = useRef(null);
+  reconnect.current = async () => {
+    if (staleSince() === null || isOffline()) return;
+    await loadAll();
+    await Promise.all(staleKeys().map((k) => window.storage.get(k).catch(() => {})));
+    refreshInbox();
+  };
+  const notSaved = useRef(null);
+  notSaved.current = async () => {
+    showToast(staleSince() !== null || isOffline() ? "You're offline, so that wasn't saved" : "That didn't save. Please try again");
+    await doRefresh(); // back to what's really saved
+  };
+  useEffect(() => {
+    const status = () => setOfflineSince(staleSince());
+    const again = () => document.visibilityState === "visible" && reconnect.current();
+    const failed = () => notSaved.current();
+    status();
+    window.addEventListener("atmos-connection", status);
+    window.addEventListener("atmos-not-saved", failed);
+    window.addEventListener("online", again);
+    document.addEventListener("visibilitychange", again);
+    const timer = setInterval(again, 30000);
+    return () => {
+      window.removeEventListener("atmos-connection", status);
+      window.removeEventListener("atmos-not-saved", failed);
+      window.removeEventListener("online", again);
+      document.removeEventListener("visibilitychange", again);
+      clearInterval(timer);
+    };
   }, []);
 
   // The page behind the app follows the theme too, including the phone's status bar.
@@ -2052,6 +2088,18 @@ function buildYearMonthGroups(source) {
   });
   const editingTx = editingTxId ? transactions.find((t) => t.id === editingTxId) : null;
 
+  const offlineNote = offlineSince !== null && (
+    <div className="reminder-banner offline-note" role="status">
+      <CloudOff size={20} />
+      <span>
+        <strong>You're offline</strong>
+        <span className="muted">
+          Showing what was saved {fmtShortDate(localDay(offlineSince))} at{" "}
+          {new Date(offlineSince).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}. You can make changes once you're back online.
+        </span>
+      </span>
+    </div>
+  );
   const homeScreen = (
     <>
       <div className="hero">
@@ -2084,6 +2132,7 @@ function buildYearMonthGroups(source) {
       </div>
 
       <div className="stack">
+        {offlineNote}
         {perkNudge && !dismissedReminders.has(perkNudge.id) && (
           <div className="reminder-banner mail-banner">
             <button onClick={() => setActiveModal("perks")}>
@@ -2368,6 +2417,7 @@ function buildYearMonthGroups(source) {
         </header>
       </div>
       <div className="stack">
+        {offlineNote}
         <div className="trip-title">
           <h1>{openTripView.trip.name}</h1>
           <span className="muted">
@@ -2444,6 +2494,7 @@ function buildYearMonthGroups(source) {
           {menuButton}
         </div>
       </div>
+      {offlineNote}
 
       <div className="segmented">
         <button
@@ -2703,6 +2754,7 @@ function buildYearMonthGroups(source) {
           {menuButton}
         </div>
       </div>
+      {offlineNote}
 
       {viewYear === "all" ? (
         <div className="card">
@@ -3159,7 +3211,8 @@ function buildYearMonthGroups(source) {
               className="menu-item menu-item-danger"
               onClick={() => {
                 setMenuOpen(false);
-                onSignOut();
+                if (isOffline()) showToast("Connect to the internet to sign out");
+                else onSignOut();
               }}
             >
               <LogOut size={16} /> Sign out

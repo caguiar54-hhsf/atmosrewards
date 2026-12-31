@@ -859,3 +859,8 @@ body { margin: 0; background: var(--bg); }
 
 .cost-booked { background: repeating-linear-gradient(135deg, var(--accent) 0 3px, transparent 3px 7px), var(--track); }
 .app-root .cost-more { align-self: flex-start; margin: -6px 0 -8px -10px; }
+
+/* ---------- offline ---------- */
+.offline-note { justify-content: flex-start; padding-right: 18px; }
+.offline-note > svg { flex-shrink: 0; color: var(--accent-text); }
+.offline-note > span { display: flex; flex-direction: column; }

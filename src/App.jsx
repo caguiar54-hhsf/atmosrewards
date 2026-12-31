@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { supabase } from "./lib/supabaseClient";
 import { installStorageShim } from "./lib/storageShim";
+import { forgetAll, hasSignIn, isOffline, lastUser, rememberUser } from "./lib/offline";
 import { deriveUser, updateProfile, changePassword, uploadAvatar } from "./lib/profile";
 import Auth from "./Auth";
 import AtmosTracker from "./AtmosTracker";
@@ -12,14 +13,34 @@ export default function App() {
   const [authMode, setAuthMode] = useState("signin");
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => setSession(data.session));
+    // Signed in on this device, but the sign-in can't be renewed without internet: carry on as the
+    // same person with what's saved here. Supabase renews it once there's a connection.
+    const carryOn = () => (hasSignIn() && lastUser() ? { user: lastUser(), offline: true } : null);
+    const use = (s) => {
+      if (s) rememberUser(s.user);
+      setSession(s || carryOn());
+    };
+    if (isOffline() && carryOn()) setSession(carryOn());
+    const slow = setTimeout(() => setSession((prev) => (prev === undefined ? carryOn() || undefined : prev)), 3000);
+    supabase.auth
+      .getSession()
+      .then(({ data }) => use(data.session))
+      .catch(() => use(null));
     const { data: listener } = supabase.auth.onAuthStateChange((event, s) => {
+      if (event === "SIGNED_OUT") {
+        forgetAll();
+        setSession(null);
+        return;
+      }
       if (event === "PASSWORD_RECOVERY") {
         setAuthMode("reset");
       }
-      setSession(s);
+      use(s);
     });
-    return () => listener.subscription.unsubscribe();
+    return () => {
+      clearTimeout(slow);
+      listener.subscription.unsubscribe();
+    };
   }, []);
 
   if (session === undefined) {
