@@ -669,3 +669,14 @@ body { margin: 0; background: var(--bg); }
   .tl-place { font-size: 14px; }
   .tl-seat small { display: none; }
 }
+
+/* ---------- points check ---------- */
+.points-check { display: flex; flex-direction: column; gap: 14px; }
+.points-check h4 { margin: 6px 0 0; font-size: 16px; font-weight: 600; }
+.points-check .hint { margin: 0; }
+.check-flight { display: flex; flex-direction: column; gap: 6px; padding-top: 14px; border-top: 1px solid var(--line); }
+.check-flight .expanded-actions { margin-top: 6px; }
+.check-inputs { display: flex; gap: 10px; margin-top: 6px; }
+.check-inputs .points-field { flex: 1; background: var(--selected); }
+.ask-alaska { display: flex; flex-direction: column; align-items: flex-start; font-size: 14.5px; }
+.app-root .ask-alaska .link-btn { display: inline-flex; align-items: center; margin: 0; padding: 0; }

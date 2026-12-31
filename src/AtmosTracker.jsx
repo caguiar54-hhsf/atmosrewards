@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { ArrowLeft, ChevronRight, Plus, Trash2, X, Award, Loader2, Sparkles, Upload, Check, Pencil, ChevronDown, Menu, LogOut, User, Camera, KeyRound, Plane, Search, Download, Star, MapPin, Briefcase, CreditCard, Sun, Moon, Route, Ruler } from "lucide-react";
+import { ArrowLeft, CalendarPlus, ChevronRight, Plus, Trash2, X, Award, Loader2, Sparkles, Upload, Check, Pencil, ChevronDown, Menu, LogOut, User, Camera, KeyRound, Plane, Search, Download, Star, MapPin, Briefcase, CreditCard, Sun, Moon, Route, Ruler } from "lucide-react";
 import { BoardingPass, FlightArc, Modal, RouteMap, TierGauge, Trend } from "./ui";
 import { AIRPORTS, autoDescription, cityOf, searchAirports } from "./airports";
 import TripBuilder, { makeEstimator } from "./TripBuilder";
@@ -7,6 +7,8 @@ import { airportDistance } from "./geo";
 import { flightTimes, fmtLength, fmtTime, layover, timesLine } from "./times";
 import { learnRoutes, METHODS, milestonesFor, repriceBooked, routeId, routeMiles, statusEnds, TIERS, validMethod } from "./atmosRules";
 import { EarnMethod, Milestones, RouteList, TierBenefits } from "./Program";
+import PointsCheck from "./PointsCheck";
+import { expected, fillShort, landedFlights, postFlight, shortFlights, startsJourney } from "./pointsCheck";
 import { defaultGoal, PlanBar, planProgress, StatusPlanner } from "./Planner";
 
 // ---------- Atmos Rewards (the rules themselves are in atmosRules.js) ----------
@@ -162,36 +164,55 @@ function topRouteFromEntries(entries) {
   return best ? { route: best, count: bestCount } : null;
 }
 
-function buildICS(tx, trip) {
+// Flights go in with their real times, and each start of a journey also gets a check-in event 24
+// hours ahead that sends an alert. It's an event of its own because some calendars drop alerts
+// from imported flights.
+function buildICS(flights, trip) {
+  const now = Date.now();
   const stamp = (ms) => new Date(ms).toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
   const text = (v) => v.replace(/[\\;,]/g, "\\$&").replace(/[\r\n]+/g, " ");
-  const times = flightTimes(tx);
-  const day = Date.parse(`${tx.date}T00:00:00Z`);
   const allDay = (ms) => new Date(ms).toISOString().slice(0, 10).replace(/-/g, "");
-  const title =
-    tx.origin && tx.destination
-      ? `${tx.flightNumber ? `${tx.flightNumber} ` : ""}${tx.origin} to ${tx.destination}`
-      : tx.description || "Flight";
-  const details = [
-    times && `${fmtTime(tx.departs)} to ${fmtTime(tx.arrives)}, local times`,
-    tx.seat && `Seat ${tx.seat}`,
-    trip?.confirmationCode && `Confirmation ${trip.confirmationCode}`,
-    "From Atmos Tracker",
-  ].filter(Boolean);
-  return [
-    "BEGIN:VCALENDAR",
-    "VERSION:2.0",
-    "PRODID:-//Atmos Tracker//EN",
+  const event = (id, when, title, details, extra = []) => [
     "BEGIN:VEVENT",
-    `UID:${tx.id}@atmostracker`,
-    `DTSTAMP:${stamp(Date.now())}`,
-    times ? `DTSTART:${stamp(times.leaves)}` : `DTSTART;VALUE=DATE:${allDay(day)}`,
-    times ? `DTEND:${stamp(times.lands)}` : `DTEND;VALUE=DATE:${allDay(day + 86400000)}`,
+    `UID:${id}@atmostracker`,
+    `DTSTAMP:${stamp(now)}`,
+    `SEQUENCE:${Math.floor(now / 60000)}`,
+    ...when,
     `SUMMARY:${text(title)}`,
-    `DESCRIPTION:${text(details.join(". "))}`,
+    `DESCRIPTION:${text([...details, "From Atmos Tracker"].filter(Boolean).join(". "))}`,
+    ...extra,
     "END:VEVENT",
-    "END:VCALENDAR",
-  ].join("\r\n");
+  ];
+  const code = trip?.confirmationCode && `Confirmation ${trip.confirmationCode}`;
+  const events = flights.flatMap((tx, i) => {
+    const times = flightTimes(tx);
+    const day = Date.parse(`${tx.date}T00:00:00Z`);
+    const title =
+      tx.origin && tx.destination
+        ? `${tx.flightNumber ? `${tx.flightNumber} ` : ""}${tx.origin} to ${tx.destination}`
+        : tx.description || "Flight";
+    const opens = times && times.leaves - 86400000;
+    return [
+      ...event(
+        tx.id,
+        times
+          ? [`DTSTART:${stamp(times.leaves)}`, `DTEND:${stamp(times.lands)}`]
+          : [`DTSTART;VALUE=DATE:${allDay(day)}`, `DTEND;VALUE=DATE:${allDay(day + 86400000)}`],
+        title,
+        [times && `${fmtTime(tx.departs)} to ${fmtTime(tx.arrives)}, local times`, tx.seat && `Seat ${tx.seat}`, code]
+      ),
+      ...(opens > now && startsJourney(tx, flights[i - 1])
+        ? event(
+            `${tx.id}-checkin`,
+            [`DTSTART:${stamp(opens)}`, `DTEND:${stamp(opens + 900000)}`],
+            `Check in: ${title}`,
+            ["Online check-in is open now", `Your flight leaves at ${fmtTime(tx.departs)} tomorrow`, code],
+            ["BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${text(`Check in: ${title}`)}`, "TRIGGER:PT0S", "END:VALARM"]
+          )
+        : []),
+    ];
+  });
+  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Atmos Tracker//EN", ...events, "END:VCALENDAR"].join("\r\n");
 }
 
 function downloadTextFile(filename, content, mime) {
@@ -1561,6 +1582,14 @@ function buildYearMonthGroups(source) {
     .sort((a, b) => (b.startDate || "").localeCompare(a.startDate || ""));
   const nextTrip = upcomingTrips.find((v) => (v.endDate || "") >= today) || null;
   const featuredTrip = nextTrip || pastTrips.find((v) => v.startDate) || null;
+  const now = Date.now();
+  const landed = landedFlights(transactions, now);
+  const landedIds = new Set(landed.map((t) => t.id));
+  const short = shortFlights(transactions);
+  const replaceTx = (changed) => {
+    const byId = new Map(changed.map((t) => [t.id, t]));
+    persistTx(transactions.map((t) => byId.get(t.id) || t));
+  };
   const openTripView = tripViews.find((v) => v.trip.id === openTripId) || null;
 
   const yearLegs = useMemo(() => {
@@ -1800,10 +1829,10 @@ function buildYearMonthGroups(source) {
           </div>
         )}
         </div>
-        {isValidISODate(t.date) && (
+        {isValidISODate(t.date) && !landedIds.has(t.id) && !openTripView && (
           <button
             className="link-btn"
-            onClick={() => downloadTextFile(`trip-${t.date}.ics`, buildICS(t, trips.find((x) => x.id === t.tripId)), "text/calendar")}
+            onClick={() => downloadTextFile(`trip-${t.date}.ics`, buildICS([t], trips.find((x) => x.id === t.tripId)), "text/calendar")}
           >
             <Plus size={13} /> Add to calendar
           </button>
@@ -1819,9 +1848,13 @@ function buildYearMonthGroups(source) {
           </button>
           <button
             className="btn btn-primary btn-sm expanded-btn"
-            onClick={() => persistTx(transactions.map((x) => (x.id === t.id ? { ...x, planned: false } : x)))}
+            onClick={() =>
+              landedIds.has(t.id)
+                ? setActiveModal("pointsCheck")
+                : persistTx(transactions.map((x) => (x.id === t.id ? { ...x, planned: false } : x)))
+            }
           >
-            <Check size={16} /> I flew it
+            <Check size={16} /> {landedIds.has(t.id) ? "Check points" : "I flew it"}
           </button>
           <button
             className="btn btn-ghost btn-sm expanded-btn danger-text"
@@ -1982,6 +2015,16 @@ function buildYearMonthGroups(source) {
               <X size={16} />
             </button>
           </div>
+        )}
+        {landed.length + short.length > 0 && (
+          <button className="reminder-banner" onClick={() => setActiveModal("pointsCheck")}>
+            <span>
+              {landed.length > 0
+                ? `Did your points post? ${landed.length === 1 ? "1 flight" : `${landed.length} flights`} to check.`
+                : `${short.length === 1 ? "1 flight" : `${short.length} flights`} came up short on points.`}
+            </span>
+            <ChevronRight size={18} />
+          </button>
         )}
         {reviewTransactions.length > 0 && (
           <button className="reminder-banner" onClick={() => goTab("trips")}>
@@ -2164,6 +2207,9 @@ function buildYearMonthGroups(source) {
     </>
   );
 
+  const calendarFlights = openTripView
+    ? openTripView.items.filter((t) => t.planned && isValidISODate(t.date) && t.date >= today && !landedIds.has(t.id))
+    : [];
   const tripScreen = openTripView && (
     <>
       <div className={openTripView.legs.length ? "trip-hero" : "trip-hero trip-hero-plain"}>
@@ -2212,7 +2258,15 @@ function buildYearMonthGroups(source) {
             <CreditCard size={16} /> Credit
           </button>
         </div>
-        {openTripView.upcoming && <p className="hint">Upcoming flights count toward your totals once you confirm you flew.</p>}
+        {openTripView.upcoming && <p className="hint">Upcoming flights count toward your totals once you check that the points posted.</p>}
+        {calendarFlights.length > 0 && (
+          <button
+            className="btn btn-ghost"
+            onClick={() => downloadTextFile("trip.ics", buildICS(calendarFlights, openTripView.trip), "text/calendar")}
+          >
+            <CalendarPlus size={16} /> Add trip to calendar
+          </button>
+        )}
         {openTripView.items.filter((t) => t.planned).map((t, i, list) => renderPlannedRow(t, list[i - 1]))}
         {openTripView.items.some((t) => !t.planned) && (
           <div className="log-list">{openTripView.items.filter((t) => !t.planned).map((t) => renderActivityRow(t))}</div>
@@ -3006,6 +3060,23 @@ function buildYearMonthGroups(source) {
               </div>
             )}
           </TierBenefits>
+        </Modal>
+      )}
+
+      {activeModal === "pointsCheck" && (
+        <Modal title="Check your points" onClose={() => setActiveModal(null)}>
+          <PointsCheck
+            landed={landed}
+            short={short}
+            trips={trips}
+            now={now}
+            titleOf={(t) => rowTitle(t, false)}
+            dateOf={fmtDate}
+            onPost={(t, actual) => replaceTx([postFlight(t, actual)])}
+            onPostAll={() => replaceTx(landed.map((t) => postFlight(t, expected(t))))}
+            onFilled={(t) => replaceTx([fillShort(t)])}
+            onAccept={({ short: _done, ...t }) => replaceTx([t])}
+          />
         </Modal>
       )}
 
