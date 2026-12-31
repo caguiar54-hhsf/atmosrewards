@@ -1,8 +1,8 @@
 // Trip emails forwarded to the app. supabase/functions/trip-mail puts each one in this person's own
 // storage as atmos-inbox-<id>; it's deleted once it's added or dismissed.
 
-// The receiving address's domain from Resend. Until it's set, the feature stays out of the menu.
-export const MAIL_DOMAIN = import.meta.env.VITE_MAIL_DOMAIN || "";
+// The receiving address's domain from Resend. Without one, the feature stays out of the menu.
+export const MAIL_DOMAIN = "elkeemwone.resend.app";
 
 const PREFIX = "atmos-inbox-";
 const read = async (key) => (await window.storage.get(key))?.value ?? null;
