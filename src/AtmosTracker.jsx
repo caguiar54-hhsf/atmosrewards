@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { ArrowLeft, CalendarPlus, ChevronRight, Plus, Trash2, X, Award, Loader2, Sparkles, Upload, Check, Pencil, ChevronDown, Menu, LogOut, User, Camera, KeyRound, Plane, Search, Download, Star, MapPin, Briefcase, CreditCard, Sun, Moon, Route, Ruler } from "lucide-react";
+import { ArrowLeft, Mail, CalendarPlus, ChevronRight, Plus, Trash2, X, Award, Loader2, Sparkles, Upload, Check, Pencil, ChevronDown, Menu, LogOut, User, Camera, KeyRound, Plane, Search, Download, Star, MapPin, Briefcase, CreditCard, Sun, Moon, Route, Ruler } from "lucide-react";
 import { BoardingPass, FlightArc, Modal, RouteMap, TierGauge, Trend } from "./ui";
 import { AIRPORTS, autoDescription, cityOf, searchAirports } from "./airports";
 import TripBuilder, { makeEstimator } from "./TripBuilder";
@@ -7,6 +7,8 @@ import { airportDistance } from "./geo";
 import { flightTimes, fmtLength, fmtTime, layover, timesLine } from "./times";
 import { learnRoutes, METHODS, milestonesFor, repriceBooked, routeId, routeMiles, statusEnds, TIERS, validMethod } from "./atmosRules";
 import { EarnMethod, Milestones, RouteList, TierBenefits } from "./Program";
+import TripMail from "./TripMail";
+import { loadInbox, MAIL_DOMAIN, mailTitle, removeMail } from "./mailbox";
 import PointsCheck from "./PointsCheck";
 import { expected, fillShort, landedFlights, postFlight, shortFlights, startsJourney } from "./pointsCheck";
 import { defaultGoal, PlanBar, planProgress, StatusPlanner } from "./Planner";
@@ -712,7 +714,16 @@ export default function AtmosTracker({
   const [groupingSuggestion, setGroupingSuggestion] = useState(null); // chain being named, or 'selection'
   const [lastDeleted, setLastDeleted] = useState(null); // { tx, timeoutId }
   const [adding, setAdding] = useState(false); // the single-entry form, for card points and bonuses
-  const [building, setBuilding] = useState(null); // the trip form: null, or { tripId }
+  const [building, setBuilding] = useState(null); // the trip form: null, or { tripId, mail }
+  const [inbox, setInbox] = useState([]); // forwarded trip emails waiting to be looked over
+  const refreshInbox = async () => {
+    const mails = MAIL_DOMAIN ? await loadInbox() : null;
+    if (mails) setInbox(mails);
+  };
+  const dropMail = (mail) => {
+    setInbox((prev) => prev.filter((m) => m.key !== mail.key));
+    removeMail(mail.key);
+  };
   const [editingTxId, setEditingTxId] = useState(null);
   const [expandedTxId, setExpandedTxId] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -805,6 +816,11 @@ export default function AtmosTracker({
   };
   useEffect(() => {
     loadAll();
+    refreshInbox();
+    // Coming back from the email app is just when a forwarded trip is likely to be waiting.
+    const onShow = () => document.visibilityState === "visible" && refreshInbox();
+    document.addEventListener("visibilitychange", onShow);
+    return () => document.removeEventListener("visibilitychange", onShow);
   }, []);
 
   // The page behind the app follows the theme too, including the phone's status bar.
@@ -832,6 +848,7 @@ export default function AtmosTracker({
   }, [loaded, transactions]);
 
   const doRefresh = async () => {
+    refreshInbox();
     let fresh;
     try {
       fresh = await Promise.all([
@@ -1703,6 +1720,7 @@ function buildYearMonthGroups(source) {
       ...transactions.filter((t) => !removed.has(t.id)).map((t) => (changes.has(t.id) ? { ...t, ...changes.get(t.id) } : t)),
       ...entries.filter((e) => !e.id).map((e) => ({ ...e, id: uid(), tripId: id || null })),
     ]);
+    if (building?.mail) dropMail(building.mail);
     setBuilding(null);
     showToast(tripId === "new" ? "Trip added" : "Saved");
     if (id && id !== openTripId) openTrip(id);
@@ -2016,6 +2034,24 @@ function buildYearMonthGroups(source) {
             </button>
           </div>
         )}
+        {inbox.map((m) => (
+          <div className="reminder-banner mail-banner" key={m.key}>
+            <button onClick={() => setBuilding({ tripId: "new", mail: m })}>
+              <Mail size={20} />
+              <span>
+                <strong>Trip email to look over</strong>
+                <span className="muted">{mailTitle(m)}</span>
+              </span>
+            </button>
+            <button
+              className="icon-btn"
+              onClick={() => window.confirm("Remove this email from the app without adding the trip?") && dropMail(m)}
+              aria-label={`Remove ${mailTitle(m)}`}
+            >
+              <X size={16} />
+            </button>
+          </div>
+        ))}
         {landed.length + short.length > 0 && (
           <button className="reminder-banner" onClick={() => setActiveModal("pointsCheck")}>
             <span>
@@ -2738,6 +2774,7 @@ function buildYearMonthGroups(source) {
       {building && (
         <TripBuilder
           initialTripId={building.tripId}
+          initialEmail={building.mail?.text}
           trips={trips}
           transactions={transactions}
           today={today}
@@ -2843,6 +2880,17 @@ function buildYearMonthGroups(source) {
             >
               <Star size={16} /> Tier benefits
             </button>
+            {MAIL_DOMAIN && (
+              <button
+                className="menu-item"
+                onClick={() => {
+                  setActiveModal("tripMail");
+                  setMenuOpen(false);
+                }}
+              >
+                <Mail size={16} /> Email in a trip
+              </button>
+            )}
             <button
               className="menu-item"
               onClick={() => {
@@ -3060,6 +3108,12 @@ function buildYearMonthGroups(source) {
               </div>
             )}
           </TierBenefits>
+        </Modal>
+      )}
+
+      {activeModal === "tripMail" && (
+        <Modal title="Email in a trip" onClose={() => setActiveModal(null)}>
+          <TripMail account={user?.email} />
         </Modal>
       )}
 

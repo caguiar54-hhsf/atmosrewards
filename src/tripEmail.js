@@ -1,5 +1,5 @@
-// Reads an Alaska / Hawaiian confirmation email that was pasted in as plain text. Runs
-// entirely on the device: the text is never sent anywhere or saved.
+// Reads an Alaska / Hawaiian confirmation email as plain text, pasted in or forwarded.
+// Runs entirely on the device.
 //
 // It looks for the pieces themselves (airport codes next to dates, a flight number just
 // before them) rather than for exact lines, because phones and computers copy the same
@@ -44,7 +44,9 @@ const money = (s) => Number(s.replace(/,/g, ""));
 const unique = (list) => Array.from(new Set(list));
 
 export function parseTripEmail(raw, today) {
-  const text = (raw || "").replace(/[\u00a0\u200b\u200c\ufeff]/g, " ").replace(/\s+/g, " ");
+  // Forwarded copies add quote marks, bold stars and the address behind every link.
+  const plain = (raw || "").replace(/^[ \t]*>[> \t]*/gm, "").replace(/<(?:https?|mailto):[^>]*>/gi, " ").replace(/\*+/g, " ");
+  const text = plain.replace(/[\u00a0\u200b\u200c\ufeff]/g, " ").replace(/\s+/g, " ");
 
   // Airport, date, and the time under it when there is one: "Hilo (ITO) Tue, Jan 5 8:29 am"
   const stopRe =

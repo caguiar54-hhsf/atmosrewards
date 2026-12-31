@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, ChevronRight, ClipboardPaste, Plus, Repeat, Trash2, X } from "lucide-react";
 import { FlightArc, Modal } from "./ui";
 import { flightTimes, fmtLength, timesLine } from "./times";
@@ -71,7 +71,7 @@ function homeAirport(trips, transactions) {
 let nextKey = 1;
 const makeLeg = (leg) => ({ key: nextKey++, date: "", flightNumber: "", fareClass: "", seat: "", departs: "", arrives: "", distance: 0, points: null, ...leg });
 
-export default function TripBuilder({ initialTripId, trips, transactions, today, method, routes, onSave, onClose, onOther }) {
+export default function TripBuilder({ initialTripId, initialEmail, trips, transactions, today, method, routes, onSave, onClose, onOther }) {
   const [tripId, setTripId] = useState(initialTripId); // "new", "" for none, or a trip's id
   const [name, setName] = useState("");
   const [legs, setLegs] = useState([]);
@@ -333,6 +333,13 @@ export default function TripBuilder({ initialTripId, trips, transactions, today,
     setPasting(false);
     setError("");
   };
+  // A forwarded email: read it straight away. If no flights turn up, show its text and say so.
+  useEffect(() => {
+    if (initialEmail === undefined) return;
+    setEmailText(initialEmail);
+    setPasting(true);
+    readEmail(initialEmail);
+  }, []);
   const pasteFromClipboard = async () => {
     try {
       const text = await navigator.clipboard.readText();
@@ -789,7 +796,7 @@ export default function TripBuilder({ initialTripId, trips, transactions, today,
       )}
 
       {pasting && (
-        <Modal title="Paste your email" onClose={() => setPasting(false)}>
+        <Modal title={initialEmail === undefined ? "Paste your email" : "Your forwarded email"} onClose={() => setPasting(false)}>
           <div className="add-card">
             <p className="hint">
               Open your Alaska or Hawaiian confirmation email, select all and copy, then come back here. The text is read on
