@@ -1,6 +1,7 @@
 // Reads a hotel or rental car confirmation. Every company writes these differently, so it looks for
 // the words around each piece (pick-up, check-out, confirmation number) and fills in what it can.
 // Whatever it misses is left blank for you to add. Runs entirely on the device.
+import { fmtTime } from "./times";
 import { resolveDate } from "./tripEmail";
 
 const CAR = ["Alamo", "Avis", "Budget", "Enterprise", "National", "Hertz", "Dollar", "Thrifty", "Sixt", "Fox Rent A Car", "Payless", "Turo", "Zipcar", "Advantage"];
@@ -98,17 +99,29 @@ export function parsePlanEmail(raw, subject, today) {
   let name = isCar ? company || "" : "";
   if (!isCar) {
     const at = /(?:reservation|booking|stay|confirmation|confirmed)\b[^\n]{0,20}? (?:at|with) (?:the )?([A-Z][^\n,!.|]{2,60})/.exec(`${subject}\n${text.slice(0, 3000)}`);
-    const line = lines.slice(0, 80).find((l) => l.length < 60 && HOTEL_WORDS.test(l) && /^[A-Z0-9]/.test(l) && !/[:?!]|\b(?:your|our|you|we|this|please|terms|policy|fee|view|book)\b/i.test(l));
-    name = ((at && HOTEL_WORDS.test(at[1]) && at[1]) || line || (at && at[1]) || "").replace(/\s+(?:is|has|on|for)\b.*$/i, "").trim();
+    const thanks = /thank(?:s| you) for (?:choosing|booking(?: with)?|staying (?:at|with)) (?:the )?([A-Z][^\n,!.]{3,60})/i.exec(text);
+    const titled = /^(?:\s*(?:fwd?|re)\s*:)*\s*(.{4,60}?) ?(?:[-\u2013|:]) ?(?:your )?(?:reservation|booking|confirm)/i.exec(subject);
+    const said = [thanks, titled].map((m) => m?.[1].trim()).find((n) => n && HOTEL_WORDS.test(n) && !/\b(?:your|our|us)\b/i.test(n));
+    const line = lines.slice(0, 80).find((l) => l.length < 60 && HOTEL_WORDS.test(l) && /^[A-Z0-9]/.test(l) && !/[:?!$]|\b(?:tax|total|room|rate|your|our|you|we|this|please|terms|policy|fee|view|book)\b/i.test(l));
+    name = (said || (at && HOTEL_WORDS.test(at[1]) && at[1]) || line || (at && at[1]) || "").replace(/\s+(?:is|has|on|for)\b.*$/i, "").trim();
   }
 
-  const place = /(?:^|\n|address:? )(?:([^\n]*\bAirport\b[^\n]*)\n)?(\d{1,6} [^\n]{3,60}?)(?:,? ?\n|, )((?:[^\n,]{2,30}, ?)?[A-Z][A-Za-z .'-]+,? (?:[A-Z]{2}|[A-Z][a-z]+(?: [A-Z][a-z]+)?),? \d{5})\b/i.exec(text);
+  // The hotel's address, never yours: billing details carry a home address.
+  const shown = text.replace(/\b(?:billing|guest|card(?:holder)?|home|mailing) (?:details|address|information|info)\b[\s\S]{0,600}?[a-z],? \d{5}\b/gi, "\n");
+  const street = String.raw`(\d{1,6} [^\n\u2022|]{3,60}?)(?:,? ?\n|, | ?[\u2022|] ?)((?:[^\n,]{2,30}, ?)?[A-Z][A-Za-z .'-]+,? (?:[A-Z]{2}|[A-Z][a-z]+(?: [A-Z][a-z]+)?),? \d{5})\b`;
+  const place =
+    new RegExp(String.raw`(?:^|\n|address:? )(?:([^\n]*\bAirport\b[^\n]*)\n)?${street}`, "i").exec(shown) ||
+    (name && new RegExp(`(?:^|\\n) ?${name.replace(/[^\w ]/g, "\\$&")}()[,:]? ${street}`, "i").exec(shown));
   const address = place ? [place[1], place[2], place[3]].filter(Boolean).join(", ") : "";
-  const total =
-    /\btotal(?: estimated)?(?: price| cost| charges?| amount| due| for (?:stay|\d+ nights?))\b[^\d$\n]{0,30}\n?[^\d$\n]{0,20}(?:USD ?)?\$ ?([\d,]+(?:\.\d{2})?)/i.exec(text) ||
-    /\b(?:estimated |grand |order )?total\b[^\d$\n]{0,30}\n?[^\d$\n]{0,20}(?:USD ?)?\$ ?([\d,]+(?:\.\d{2})?)/i.exec(text);
+  // "Total" and "Total Room Price" can both be there, and only one has the taxes in it. The largest does.
+  const totals = [...text.matchAll(/\b(?:estimated |grand |order )?total\b(?! (?:does|points|nights|savings|saved))[^\d$\n]{0,45}\n?[^\d$\n]{0,20}(?:USD ?)?\$ ?([\d,]+(?:\.\d{2})?)/gi)].map((m) => Number(m[1].replace(/,/g, "")));
+  const cancel = !isCar && /\bcancel\w*[^\n]{0,30}\n?[^\n]{0,30}\b(after|before|by|until)\b/i.exec(text);
+  const cancelText = cancel && text.slice(cancel.index + cancel[0].length, cancel.index + cancel[0].length + 60).replace(/\n/g, " ");
+  const cancelDay = cancelText && findDate(cancelText, today);
+  const cancelTime = cancelDay && fmtTime(findTime(cancelText.slice(cancelDay.end)));
   const vehicle = company && new RegExp(`\\b${company}\\b ?[-\u2013] ?([A-Z][^\\n]{2,40})`, "i").exec(text);
   const notes = [
+    cancelDay && cancelDay.at < 25 && cancelDay.date <= when.start.date && `Cancel by ${NAMES[Number(cancelDay.date.slice(5, 7)) - 1]} ${Number(cancelDay.date.slice(8))}${cancelTime ? `, ${cancelTime}` : ""}`,
     vehicle && vehicle[1].trim(),
     isCar && /present their Costco membership card/i.test(text) && "Bring your Costco card",
     ...numbers.filter((n) => n !== own).slice(0, 1).map((n) => `${n.from || "Booking"} number ${n.code}`),
@@ -123,7 +136,7 @@ export function parsePlanEmail(raw, subject, today) {
     endTime: when.end.time,
     address,
     confirmation: own?.code || "",
-    cost: total ? Number(total[1].replace(/,/g, "")) : "",
+    cost: totals.length ? Math.max(...totals) : "",
     notes: notes.join(". "),
   };
   const missing = [!plan.name && "a name", !plan.confirmation && "a confirmation number", !plan.address && "an address", plan.cost === "" && "a cost"].filter(Boolean);
