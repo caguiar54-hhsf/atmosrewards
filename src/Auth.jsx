@@ -112,7 +112,7 @@ export default function Auth({ mode: initialMode = "signin" }) {
       <div className="auth-box">
         <img className="auth-icon" src="/icon.svg" alt="" />
         <div>
-          <h1>Atmos Tracker</h1>
+          <h1>Kōlea</h1>
           <p className="label">{titles[mode]}</p>
         </div>
 

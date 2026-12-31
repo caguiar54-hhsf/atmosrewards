@@ -1,4 +1,4 @@
-# Atmos Tracker
+# Kōlea
 
 A standalone, multi-user version of the Atmos Rewards points/status tracker, backed by
 Supabase instead of Claude's artifact storage. Anyone can create their own account and see

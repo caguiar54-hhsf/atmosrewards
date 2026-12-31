@@ -25,7 +25,7 @@ export default function SignIn() {
   return (
     <div style={styles.wrap}>
       <div style={styles.card}>
-        <h1 style={styles.title}>Atmos Tracker</h1>
+        <h1 style={styles.title}>Kōlea</h1>
         <p style={styles.sub}>Sign in with your email to see your points.</p>
         {status === "sent" ? (
           <p style={styles.sentMsg}>

@@ -21,7 +21,7 @@ function fitText(ctx, text, font, size, width) {
 async function draw({ year, soFar, legs, miles, points, tier }) {
   const css = getComputedStyle(document.documentElement);
   const c = (name) => css.getPropertyValue(`--${name}`).trim();
-  await Promise.all([document.fonts.load(`500 40px ${DISPLAY}`), document.fonts.load(`600 40px ${FIGURES}`), document.fonts.load(`400 40px ${BODY}`)]).catch(() => {});
+  await Promise.all([document.fonts.load(`500 40px ${DISPLAY}`, "Kōlea"), document.fonts.load(`600 40px ${FIGURES}`, "Kōlea"), document.fonts.load(`400 40px ${BODY}`, "Kōlea")]).catch(() => {});
   const canvas = document.createElement("canvas");
   canvas.width = W;
   canvas.height = H;
@@ -122,7 +122,7 @@ async function draw({ year, soFar, legs, miles, points, tier }) {
   });
   ctx.fillStyle = c("muted");
   ctx.font = `400 28px ${BODY}`;
-  ctx.fillText("Atmos Tracker", 72, 1296);
+  ctx.fillText("Kōlea", 72, 1296);
   return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("No picture"))), "image/png"));
 }
 

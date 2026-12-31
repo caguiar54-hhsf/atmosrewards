@@ -32,8 +32,8 @@ export function startingData({ points, status, lifetime, tier, airline }, today)
   });
   const n = Number(status) || 0;
   return {
-    opening: Number(points) ? { amount: Number(points), asOf: today, note: "When I joined Atmos Tracker" } : null,
-    lifetime: Number(lifetime) ? { amount: Number(lifetime), asOf: today, note: "When I joined Atmos Tracker" } : null,
+    opening: Number(points) ? { amount: Number(points), asOf: today, note: "When I joined Kōlea" } : null,
+    lifetime: Number(lifetime) ? { amount: Number(lifetime), asOf: today, note: "When I joined Kōlea" } : null,
     entries: [
       // Status you already hold but haven't earned again yet comes from last year.
       ...(tier > tierFor(n) ? [entry(`${year - 1}-12-31`, `${TIERS[tier - 1].name} status earned in ${year - 1}`, TIERS[tier - 1].threshold)] : []),

@@ -203,7 +203,7 @@ function buildICS(flights, trip) {
     `SEQUENCE:${Math.floor(now / 60000)}`,
     ...when,
     `SUMMARY:${text(title)}`,
-    `DESCRIPTION:${text([...details, "From Atmos Tracker"].filter(Boolean).join(". "))}`,
+    `DESCRIPTION:${text([...details, "From Kōlea"].filter(Boolean).join(". "))}`,
     ...extra,
     "END:VEVENT",
   ];
@@ -236,7 +236,7 @@ function buildICS(flights, trip) {
         : []),
     ];
   });
-  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Atmos Tracker//EN", ...events, "END:VCALENDAR"].join("\r\n");
+  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Kolea//EN", ...events, "END:VCALENDAR"].join("\r\n");
 }
 
 function downloadTextFile(filename, content, mime) {
@@ -2194,7 +2194,7 @@ function buildYearMonthGroups(source) {
           label="Map of your flights"
         />
         <header className="hero-head">
-          <span className="wordmark">Atmos Tracker</span>
+          <span className="wordmark">Kōlea</span>
           {menuButton}
         </header>
         {main ? (
@@ -4071,7 +4071,7 @@ function buildYearMonthGroups(source) {
               className="btn btn-primary btn-sm"
               onClick={() => {
                 downloadTextFile(
-                  `atmos-tracker-backup-${todayISO()}.json`,
+                  `kolea-backup-${todayISO()}.json`,
                   JSON.stringify({ transactions, goals, openingBalance, lifetimeStart, trips, credits, perks, earnMethod, routes }, null, 2),
                   "application/json"
                 );
@@ -4085,7 +4085,7 @@ function buildYearMonthGroups(source) {
             <button
               className="btn btn-ghost btn-sm"
               onClick={() => {
-                downloadTextFile(`atmos-tracker-activity-${todayISO()}.csv`, transactionsToCSV(transactions), "text/csv");
+                downloadTextFile(`kolea-activity-${todayISO()}.csv`, transactionsToCSV(transactions), "text/csv");
                 const now = new Date().toISOString();
                 setLastExportAt(now);
                 saveTimestamp("atmos-last-export", now);

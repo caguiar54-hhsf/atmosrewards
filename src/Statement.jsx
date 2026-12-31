@@ -191,7 +191,7 @@ export default function Statement({ counted, opening, today, name, titleOf, date
             <Download size={16} /> Spreadsheet
           </button>
         </div>
-        <p className="hint">From what you've logged in Atmos Tracker. It isn't an official Alaska Airlines statement.</p>
+        <p className="hint">From what you've logged in Kōlea. It isn't an official Alaska Airlines statement.</p>
       </div>
     </div>
   );
