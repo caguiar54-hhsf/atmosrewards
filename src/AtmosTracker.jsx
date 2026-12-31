@@ -427,7 +427,7 @@ const legsOf = (items) =>
   items
     .map((t) => ({ t, r: getRoute(t) }))
     .filter(({ r }) => r)
-    .map(({ t, r }) => ({ from: r.origin, to: r.dest, date: t.date, id: t.id, seat: t.seat, departs: t.departs }));
+    .map(({ t, r }) => ({ from: r.origin, to: r.dest, date: t.date, id: t.id, seat: t.seat, departs: t.departs, arrives: t.arrives }));
 
 // Legs flown on the same day may have been saved in any order, so put each one after the leg
 // that landed where it takes off.
@@ -1586,7 +1586,16 @@ function buildYearMonthGroups(source) {
   const flownYear = yearFlightEntries.length >= 6 ? yearNow : yearNow - 1;
 
   const codesFor = (trip) => ({ confirmation: trip.confirmationCode, ticket: trip.ticketNumber });
-  const seatsFor = (v) => v.legs.map((l) => ({ key: l.id, from: l.from, to: l.to, seat: l.seat, time: fmtTime(l.departs) }));
+  const seatsFor = (v) =>
+    v.legs.map((l) => ({
+      key: l.id,
+      from: l.from,
+      to: l.to,
+      seat: l.seat,
+      leaves: fmtTime(l.departs),
+      lands: fmtTime(l.arrives),
+      dayShift: flightTimes({ ...l, origin: l.from, destination: l.to })?.days || 0,
+    }));
   // "Next trip, leaves Jan 5 at 8:29 am". Once you're on the way, it moves on to the next flight.
   const nextTripTag = (v) => {
     const flight = v.items.find((t) => t.planned && t.departs && t.date >= today);

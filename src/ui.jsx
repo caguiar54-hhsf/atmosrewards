@@ -60,7 +60,8 @@ export function FlightArc() {
 }
 
 // Even rows of seats: six flights are one row of six on a wide screen and two rows of three on a phone.
-const seatColumns = (n) => ({ "--cols": n <= 4 ? n : n <= 6 ? 3 : 4, "--cols-wide": n <= 6 ? n : Math.min(6, Math.ceil(n / 2)) });
+// Four flights go two by two on a phone, where a landing time wouldn't fit in a quarter.
+const seatColumns = (n) => ({ "--cols": n === 4 ? 2 : Math.min(n, 3), "--cols-wide": n <= 6 ? n : Math.min(6, Math.ceil(n / 2)) });
 
 // A trip as a boarding pass. `solid` is the inverted, highlighted version.
 export function BoardingPass({ title, dates, from, to, facts, codes, seats = [], solid, onClick, tag }) {
@@ -108,9 +109,9 @@ export function BoardingPass({ title, dates, from, to, facts, codes, seats = [],
           )}
         </span>
       )}
-      {seats.some((s) => s.seat || s.time) && (
+      {seats.some((s) => s.seat || s.leaves || s.lands) && (
         <span className="pass-seats">
-          <span className="pass-fact-label">{seats.some((s) => s.seat) ? (seats.length === 1 ? "Seat" : "Seats") : seats.length === 1 ? "Leaves" : "Departures"}</span>
+          <span className="pass-fact-label">{seats.some((s) => s.seat) ? (seats.length === 1 ? "Seat" : "Seats") : seats.length === 1 ? "Flight" : "Flights"}</span>
           <span className="pass-seat-list" style={seatColumns(seats.length)}>
             {seats.map((s) => (
               <span className="pass-fact" key={s.key}>
@@ -118,7 +119,18 @@ export function BoardingPass({ title, dates, from, to, facts, codes, seats = [],
                 <span className="pass-fact-label">
                   {s.from}-{s.to}
                 </span>
-                {s.time && <span className="pass-time">{s.time}</span>}
+                {s.leaves && <span className="pass-time">{s.leaves}</span>}
+                {s.lands && (
+                  <span className="pass-lands">
+                    <i>{s.leaves ? "to" : "Lands"}</i> {s.lands}
+                    {s.dayShift ? (
+                      <sup aria-label={s.dayShift > 0 ? "the next day" : "the day before"}>
+                        {s.dayShift > 0 ? "+" : "\u2212"}
+                        {Math.abs(s.dayShift)}
+                      </sup>
+                    ) : null}
+                  </span>
+                )}
               </span>
             ))}
           </span>
