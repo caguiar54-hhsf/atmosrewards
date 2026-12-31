@@ -1,4 +1,4 @@
-/* ---------- Midnight and orange ---------- */
+/* ---------- colors: Midnight, the default ---------- */
 :root {
   --bg: #0a1830;
   --panel: #14253f;
@@ -22,6 +22,7 @@
   --pass-line: #c8d0db;
   --pass-rest: #929fb1;
   --pass-accent: #b0440f;
+  --sky: url("./sky/stars.svg") top center, linear-gradient(#08142a, var(--bg) 45%, #10233f);
   color-scheme: dark;
 }
 :root[data-theme="light"] {
@@ -46,7 +47,48 @@
   --pass-line: #425a80;
   --pass-rest: #8296b4;
   --pass-accent: #ff9f6b;
+  --sky: url("./sky/clouds.svg") top center, linear-gradient(#bcd6ee, #d6e5f3 45%, #e6edf5);
   color-scheme: light;
+}
+
+/* ---------- Hawaiian: inspired by the airline's colors ---------- */
+:root[data-palette="hawaiian"] {
+  --bg: #1a0f35; --panel: #291a4c; --raised: #362461; --selected: #4a357f;
+  --line: #3d2a69; --track: #4a357f; --perf: #6a539f; --land: #2b1c50;
+  --routes: #a58cd0; --ink: #faf5fc; --muted: #c9b8e2; --accent: #ff66b5;
+  --on-accent: #1a0f35; --accent-text: #ff8ec8; --danger: #ffb3a8; --pass: #faf5fc;
+  --pass-ink: #2a1758; --pass-muted: #625080; --pass-line: #d8cce6; --pass-rest: #a898c2;
+  --pass-accent: #b80a78;
+  --sky: url("./sky/stars.svg") top center, radial-gradient(120% 42% at 50% 104%, #ff7d6b4d, #ce0c8840 45%, transparent), linear-gradient(#120927, #1a0f35 45%, #35185c);
+}
+:root[data-palette="hawaiian"][data-theme="light"] {
+  --bg: #f6f0f7; --panel: #ffffff; --raised: #ffffff; --selected: #e8dcf0;
+  --line: #ebe1f1; --track: #d3bfe2; --perf: #d6c6e2; --land: #c9b0dd;
+  --routes: #9a84b4; --ink: #2f1a5e; --muted: #5a4a78; --accent: #c40b81;
+  --on-accent: #ffffff; --accent-text: #a50a6c; --danger: #a8301c; --pass: #3f2580;
+  --pass-ink: #faf5fc; --pass-muted: #cdbde6; --pass-line: #6a53a3; --pass-rest: #a18cc9;
+  --pass-accent: #ff8ec8;
+  --sky: url("./sky/clouds.svg") top center, linear-gradient(#d5bfe9, #f0d3e6 40%, #fbe6dd);
+}
+
+/* ---------- Alaska: inspired by the airline's colors ---------- */
+:root[data-palette="alaska"] {
+  --bg: #02203a; --panel: #06345a; --raised: #0a4270; --selected: #104e80;
+  --line: #0f4a78; --track: #14568c; --perf: #2f77ab; --land: #073556;
+  --routes: #6fa9cf; --ink: #f3f8fb; --muted: #a9c6db; --accent: #b3d57d;
+  --on-accent: #02203a; --accent-text: #c3e094; --danger: #ffb0ae; --pass: #f3f8fb;
+  --pass-ink: #013355; --pass-muted: #4a6478; --pass-line: #c4d3de; --pass-rest: #8ba6c1;
+  --pass-accent: #3f731b;
+  --sky: url("./sky/stars.svg") top center, radial-gradient(70% 22% at 22% 30%, #48a9c538, transparent), radial-gradient(80% 20% at 78% 20%, #b3d57d2e, transparent), linear-gradient(#011628, #02203a 45%, #04324f);
+}
+:root[data-palette="alaska"][data-theme="light"] {
+  --bg: #edf4f8; --panel: #ffffff; --raised: #ffffff; --selected: #d5e5ef;
+  --line: #dce8f0; --track: #b3cddf; --perf: #bdd2e1; --land: #9cc3da;
+  --routes: #7796ae; --ink: #01426a; --muted: #42607a; --accent: #1f6aa3;
+  --on-accent: #ffffff; --accent-text: #195b8e; --danger: #b3203e; --pass: #01426a;
+  --pass-ink: #f3f8fb; --pass-muted: #a9c9e0; --pass-line: #2f6b93; --pass-rest: #7ba3c0;
+  --pass-accent: #b3d57d;
+  --sky: url("./sky/clouds.svg") top center, linear-gradient(#a9d6e6, #cfe6ee 45%, #e6f1e0);
 }
 
 html { background: var(--bg); -webkit-text-size-adjust: 100%; }
@@ -65,10 +107,7 @@ body { margin: 0; background: var(--bg); }
 /* the sky: stars in dark mode, clouds in light mode. It stays put while the page scrolls. */
 .app-root::before, .auth-root::before {
   content: ""; position: fixed; z-index: -1; inset: 0; pointer-events: none;
-  background: url("./sky/stars.svg") top center, linear-gradient(#08142a, var(--bg) 45%, #10233f);
-}
-:root[data-theme="light"] .app-root::before, :root[data-theme="light"] .auth-root::before {
-  background: url("./sky/clouds.svg") top center, linear-gradient(#bcd6ee, #d6e5f3 45%, #e6edf5);
+  background: var(--sky);
 }
 .app-root { max-width: 560px; margin: 0 auto; min-height: 100vh; min-height: 100dvh; position: relative; }
 .app-root *, .auth-root * { box-sizing: border-box; }
@@ -720,3 +759,14 @@ body { margin: 0; background: var(--bg); }
 .import-differ ul { margin: 8px 0 0; padding: 0; list-style: none; }
 .import-differ li { display: flex; flex-direction: column; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14.5px; }
 .app-root .perk-row { grid-template-columns: 1fr auto; gap: 12px; }
+
+/* ---------- color picker ---------- */
+.palettes { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+.palette-option { display: flex; align-items: center; gap: 16px; min-height: 76px; padding: 12px 18px 12px 12px; border: 0; border-radius: 20px; background: var(--panel); text-align: left; }
+.palette-option[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--accent-text); }
+.palette-option > span:nth-child(2) { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.palette-option strong { font-family: var(--display); font-weight: 500; font-size: 15px; }
+.palette-option > svg { flex-shrink: 0; color: var(--accent-text); }
+.palette-swatch { flex-shrink: 0; display: flex; align-items: center; justify-content: center; gap: 6px; width: 76px; height: 52px; border-radius: 14px; background: var(--s1); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); }
+.palette-swatch i { width: 18px; height: 18px; border-radius: 9px; background: var(--s2); }
+.palette-swatch i + i { background: var(--s3); }

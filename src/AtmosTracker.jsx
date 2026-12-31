@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { ArrowLeft, Gift, Mail, CalendarPlus, ChevronRight, Plus, Trash2, X, Award, Loader2, Sparkles, Upload, Check, Pencil, ChevronDown, Menu, LogOut, User, Camera, KeyRound, Plane, Search, Download, Star, MapPin, Briefcase, CreditCard, Sun, Moon, Route, Ruler } from "lucide-react";
+import { ArrowLeft, Gift, Palette, Mail, CalendarPlus, ChevronRight, Plus, Trash2, X, Award, Loader2, Sparkles, Upload, Check, Pencil, ChevronDown, Menu, LogOut, User, Camera, KeyRound, Plane, Search, Download, Star, MapPin, Briefcase, CreditCard, Sun, Moon, Route, Ruler } from "lucide-react";
 import { BoardingPass, FlightArc, Modal, RouteMap, TierGauge, Trend } from "./ui";
 import { AIRPORTS, autoDescription, cityOf, searchAirports } from "./airports";
 import TripBuilder, { makeEstimator } from "./TripBuilder";
@@ -10,6 +10,7 @@ import { EarnMethod, Milestones, RouteList, TierBenefits } from "./Program";
 import { matchImport } from "./importMatch";
 import Perks from "./Perks";
 import { byExpiry, emptyPerks, isActive, left, openPicks, perkReminder } from "./perkRules";
+import { cachedPalette, cachePalette, paletteById, PALETTES } from "./palettes";
 import TripMail from "./TripMail";
 import { loadInbox, MAIL_DOMAIN, mailTitle, removeMail } from "./mailbox";
 import PointsCheck from "./PointsCheck";
@@ -727,6 +728,7 @@ export default function AtmosTracker({
   const [dismissedSuggestions, setDismissedSuggestions] = useState([]);
   const [lastImportAt, setLastImportAt] = useState(null);
   const [theme, setTheme] = useState("dark");
+  const [palette, setPalette] = useState(cachedPalette);
   const [lastExportAt, setLastExportAt] = useState(null);
   const [activityView, setActivityView] = useState("trip"); // 'trip' | 'date'
   const [selectMode, setSelectMode] = useState(false);
@@ -770,7 +772,7 @@ export default function AtmosTracker({
   const loadAll = async () => {
     setLoadError(false);
     try {
-      const [tx, g, ob, ls, tr, ds, li, le, cr, th, em, rm, pk] = await Promise.all([
+      const [tx, g, ob, ls, tr, ds, li, le, cr, th, em, rm, pk, pl] = await Promise.all([
         loadTx(),
         loadGoals(),
         loadOpeningBalance(),
@@ -784,6 +786,7 @@ export default function AtmosTracker({
         loadEarnMethod(),
         loadRoutes(),
         loadPerks(),
+        loadTimestamp("atmos-palette"),
       ]);
       const { migrated, changed } = migrateFlightFields(tx);
       setTransactions(migrated);
@@ -801,6 +804,10 @@ export default function AtmosTracker({
       setLastImportAt(li);
       setLastExportAt(le);
       if (th === "light" || th === "dark") setTheme(th);
+      if (pl) {
+        setPalette(paletteById(pl).id);
+        cachePalette(paletteById(pl).id);
+      }
 
       // One-time migration: any trip still carrying the old inline credit fields gets a real
       // Credit record instead, linked back to the trip that issued it. Safe to run every load
@@ -848,8 +855,9 @@ export default function AtmosTracker({
   // The page behind the app follows the theme too, including the phone's status bar.
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "light" ? "#bcd6ee" : "#08142a");
-  }, [theme]);
+    document.documentElement.dataset.palette = palette;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", paletteById(palette).bar[theme === "light" ? 1 : 0]);
+  }, [theme, palette]);
 
   // Default to only the current year expanded — once, the first time data is available.
   useEffect(() => {
@@ -1064,6 +1072,11 @@ export default function AtmosTracker({
   const persistCredits = (next) => {
     setCredits(next);
     saveCredits(next);
+  };
+  const pickPalette = (id) => {
+    setPalette(id);
+    cachePalette(id);
+    saveTimestamp("atmos-palette", id);
   };
   const toggleTheme = () => {
     const next = theme === "dark" ? "light" : "dark";
@@ -3061,6 +3074,15 @@ function buildYearMonthGroups(source) {
             <button
               className="menu-item"
               onClick={() => {
+                setActiveModal("colors");
+                setMenuOpen(false);
+              }}
+            >
+              <Palette size={16} /> Colors
+            </button>
+            <button
+              className="menu-item"
+              onClick={() => {
                 toggleTheme();
                 setMenuOpen(false);
               }}
@@ -3236,6 +3258,33 @@ function buildYearMonthGroups(source) {
             fmt={fmtDate}
             onSave={persistPerks}
           />
+        </Modal>
+      )}
+
+      {activeModal === "colors" && (
+        <Modal title="Colors" onClose={() => setActiveModal(null)}>
+          <div className="palettes">
+            {PALETTES.map((p) => (
+              <button key={p.id} className="palette-option" aria-pressed={palette === p.id} onClick={() => pickPalette(p.id)}>
+                <span className="palette-swatch" style={{ "--s1": p.swatch[0], "--s2": p.swatch[1], "--s3": p.swatch[2] }} aria-hidden="true">
+                  <i />
+                  <i />
+                </span>
+                <span>
+                  <strong>{p.name}</strong>
+                  <span className="muted">{p.note}</span>
+                </span>
+                {palette === p.id && <Check size={20} />}
+              </button>
+            ))}
+          </div>
+          <div className="segmented">
+            {["dark", "light"].map((m) => (
+              <button key={m} aria-pressed={theme === m} onClick={() => theme !== m && toggleTheme()}>
+                {m === "dark" ? "Dark" : "Light"}
+              </button>
+            ))}
+          </div>
         </Modal>
       )}
 
