@@ -44,8 +44,8 @@ const money = (s) => Number(s.replace(/,/g, ""));
 const unique = (list) => Array.from(new Set(list));
 
 export function parseTripEmail(raw, today) {
-  // Forwarded copies add quote marks, bold stars and the address behind every link.
-  const plain = (raw || "").replace(/^[ \t]*>[> \t]*/gm, "").replace(/<(?:https?|mailto):[^>]*>/gi, " ").replace(/\*+/g, " ");
+  // Forwarded copies add quote marks, bold stars and the address behind every link, in <> or [].
+  const plain = (raw || "").replace(/^[ \t]*>[> \t]*/gm, "").replace(/<(?:https?|mailto):[^>]*>/gi, " ").replace(/\[(?:https?|javascript|mailto):[^\]]*\]/gi, " ").replace(/\*+/g, " ");
   const text = plain.replace(/[\u00a0\u200b\u200c\ufeff]/g, " ").replace(/\s+/g, " ");
 
   // Airport, date, and the time under it when there is one: "Hilo (ITO) Tue, Jan 5 8:29 am"
@@ -61,7 +61,7 @@ export function parseTripEmail(raw, today) {
     const before = text.slice(from, a.index);
     const flight = Array.from(before.matchAll(flightRe)).pop();
     const fare = Array.from(before.matchAll(/\(([A-Z])\)/g)).pop();
-    const distance = Array.from(before.matchAll(/Distance:? ([\d,]+)/gi)).pop();
+    const distance = Array.from(before.matchAll(/Distance ?:? ([\d,]+)/gi)).pop();
     legs.push({
       origin: a[1],
       destination: b[1],
