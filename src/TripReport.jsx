@@ -3,6 +3,7 @@ import { Check, Copy, Printer, X } from "lucide-react";
 import { cityOf } from "./airports";
 import { fmtTime } from "./times";
 import { planDay, plansOf, planWhen } from "./Plans";
+import { allReceipts, expensesOf, needsReceipt, ReceiptPages } from "./Receipts";
 import { byGroup, byPayer, costItems, sumCosts } from "./costGroups";
 
 const money = (n) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -12,6 +13,9 @@ export default function TripReport({ trip, legs, dates, name, pointsUsed, onPurp
   const [purpose, setPurpose] = useState(trip.purpose || "");
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
+  const count = allReceipts(trip).length;
+  const [failed, setFailed] = useState(count ? null : 0); // null until the receipts have loaded
+  const lacking = expensesOf(trip).filter(needsReceipt).map((e) => e.name);
   const plans = plansOf(trip);
   const items = costItems(trip);
   const groups = byGroup(items);
@@ -145,6 +149,13 @@ export default function TripReport({ trip, legs, dates, name, pointsUsed, onPurp
               </div>
             ))}
         </section>
+        <ReceiptPages trip={trip} money={money} onReady={setFailed} />
+        {lacking.length > 0 && <p className="hint no-print">No receipt yet for {lacking.join(", ")}.</p>}
+        {failed > 0 && (
+          <p className="form-error no-print" role="alert">
+            {failed === 1 ? "1 receipt" : `${failed} receipts`} couldn't be loaded, so this report is missing {failed === 1 ? "it" : "them"}. Check your connection and open it again.
+          </p>
+        )}
         {missing.length > 0 && <p className="hint no-print">This trip doesn't have {missing.join(" or ")} yet. You can add it under Edit on the trip.</p>}
         {error && (
           <p className="form-error no-print" role="alert">
@@ -152,14 +163,14 @@ export default function TripReport({ trip, legs, dates, name, pointsUsed, onPurp
           </p>
         )}
         <div className="btn-row no-print">
-          <button className="btn btn-ghost" onClick={() => window.print()}>
+          <button className="btn btn-ghost" disabled={failed === null} onClick={() => window.print()}>
             <Printer size={16} /> Print or PDF
           </button>
           <button className="btn btn-ghost" onClick={copy}>
             {copied ? <Check size={16} /> : <Copy size={16} />} {copied ? "Copied" : "Copy as text"}
           </button>
         </div>
-        <p className="hint no-print">Most places also want the receipts, so attach those separately.</p>
+        {count > 0 && <p className="hint no-print">Print or PDF includes the receipts. Copy as text doesn't.</p>}
       </div>
     </div>
   );

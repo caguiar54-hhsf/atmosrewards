@@ -14,7 +14,7 @@ export const plansOf = (trip) =>
 export const planDay = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 export const planWhen = (p, side) => (p[side] ? [planDay(p[side]), fmtTime(p[`${side}Time`])].filter(Boolean).join(", ") : "");
 
-function PlanCard({ plan, onEdit, money }) {
+function PlanCard({ plan, onEdit, money, receipts }) {
   const { Icon, name, start, end } = PLAN_TYPES[plan.type] || PLAN_TYPES.other;
   return (
     <div className="plan">
@@ -47,6 +47,7 @@ function PlanCard({ plan, onEdit, money }) {
           </span>
         ) : null}
         {plan.notes && <span className="plan-notes">{plan.notes}</span>}
+        {receipts?.(plan)}
       </div>
       <button className="icon-btn" aria-label={`Edit ${plan.name}`} onClick={() => onEdit(plan)}>
         <Pencil size={16} />
@@ -55,7 +56,7 @@ function PlanCard({ plan, onEdit, money }) {
   );
 }
 
-export function PlanList({ trip, onAdd, onEdit, money }) {
+export function PlanList({ trip, onAdd, onEdit, money, receipts }) {
   const plans = plansOf(trip);
   if (!plans.length)
     return (
@@ -75,7 +76,7 @@ export function PlanList({ trip, onAdd, onEdit, money }) {
         </button>
       </div>
       {plans.map((p) => (
-        <PlanCard key={p.id} plan={p} onEdit={onEdit} money={money} />
+        <PlanCard key={p.id} plan={p} onEdit={onEdit} money={money} receipts={receipts} />
       ))}
     </div>
   );

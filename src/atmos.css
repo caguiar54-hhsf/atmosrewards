@@ -928,3 +928,47 @@ body { margin: 0; background: var(--bg); }
 .trip-costs svg { flex-shrink: 0; color: var(--muted); }
 .trip-costs .link-text svg { color: inherit; }
 .report .report-item { padding-left: 14px; font-size: 14.5px; color: var(--muted); }
+
+/* ---------- receipts ---------- */
+.receipt-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.plan .receipt-strip { margin-top: 8px; }
+.app-root .receipt-thumb { width: 56px; height: 72px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 12px; overflow: hidden; background: var(--raised); color: var(--muted); }
+.receipt-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.app-root .receipt-add { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: var(--raised); color: var(--ink); font-size: 14.5px; font-weight: 500; }
+.receipt-strip .form-error { width: 100%; }
+.receipts .receipt-group { gap: 12px; }
+.receipt-viewer { position: fixed; z-index: 75; inset: 0; display: flex; flex-direction: column; background: #0b0d12; color: #f5f6f8; }
+.receipt-viewer header { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: calc(12px + env(safe-area-inset-top)) 12px 12px 20px; }
+.receipt-viewer header div { min-width: 0; display: flex; flex-direction: column; }
+.receipt-viewer header strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; }
+.receipt-viewer header span { font-size: 14px; color: #b4bac6; }
+.app-root .receipt-viewer header button, .app-root .receipt-viewer footer button, .app-root .viewer-note button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-width: 44px; min-height: 48px; padding: 0 8px; border: 0; border-radius: 24px; background: none; color: inherit; font-size: 14.5px; font-weight: 500; }
+.app-root .receipt-viewer footer button:disabled { opacity: 0.35; }
+.receipt-viewer button:focus-visible { outline: 2px solid #f5f6f8; outline-offset: -2px; }
+.receipt-viewer footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; max-width: 560px; width: 100%; margin: 0 auto; padding: 8px 8px calc(10px + env(safe-area-inset-bottom)); }
+.receipt-viewer footer .form-error { order: 9; width: 100%; margin: 6px 0 0; color: #ffb4a8; background: #ffffff14; }
+.viewer-pages { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.viewer-pages > .spin, .viewer-pages > .viewer-note:only-child { margin: auto; }
+.app-root .viewer-page { flex-shrink: 0; display: block; width: 100%; max-width: 760px; padding: 0; border: 0; border-radius: 0; background: none; cursor: zoom-in; }
+.viewer-page img { display: block; width: 100%; height: auto; }
+.viewer-pages.single:not(.zoomed) { overflow: hidden; }
+.app-root .single:not(.zoomed) .viewer-page { height: 100%; max-width: none; }
+.single:not(.zoomed) .viewer-page img { height: 100%; object-fit: contain; }
+.viewer-pages.zoomed { align-items: flex-start; }
+.app-root .zoomed .viewer-page { width: max(250%, 1000px); max-width: none; cursor: zoom-out; }
+.viewer-note { padding: 12px 20px 20px; text-align: center; color: #d5d9e0; }
+.report-receipts { display: flex; flex-direction: column; gap: 14px; }
+.report-receipts h3 { margin: 6px 0 0; }
+.report-receipts figure { margin: 0; padding: 16px; border-radius: 24px; background: var(--panel); }
+.report-receipts figcaption { display: flex; justify-content: space-between; gap: 14px; margin-bottom: 10px; }
+.report-receipts img { display: block; max-width: 100%; max-height: 80vh; margin: 0 auto; border-radius: 8px; }
+@media print {
+  .report-receipts { display: block; break-before: page; }
+  .report-receipts figure { padding: 0; margin-bottom: 10mm; break-inside: avoid; }
+  .report-receipts img { max-height: 215mm; border-radius: 0; }
+}
+.app-root .receipt-thumb { border: 1px solid var(--line); }
+.app-root .receipt-add { background: transparent; border: 1.5px solid var(--line); }
+@media (max-width: 370px) {
+  .app-root .receipt-viewer footer button { min-width: 32px; padding: 0 3px; gap: 5px; font-size: 13.5px; }
+}

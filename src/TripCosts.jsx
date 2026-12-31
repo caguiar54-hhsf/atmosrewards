@@ -8,7 +8,7 @@ const payers = (items, money) => {
   return split.map(([name, v]) => `${name} ${money(v)}`).join(", ");
 };
 
-export default function TripCosts({ trip, points, money, onFlights }) {
+export default function TripCosts({ trip, points, money, onFlights, receipts, onReceipts }) {
   const items = costItems(trip);
   const groups = byGroup(items);
   const flights = groups.find((g) => g.id === "flights");
@@ -53,6 +53,22 @@ export default function TripCosts({ trip, points, money, onFlights }) {
           <strong className="num num-sm">{[pointsText, money(total)].filter(Boolean).join(" + ")}</strong>
         </div>
       )}
+      <button onClick={onReceipts}>
+        <span>
+          Receipts
+          {receipts.missing > 0 && receipts.count > 0 && <small>{receipts.missing} still needed</small>}
+        </span>
+        {receipts.count ? (
+          <strong className="num num-sm">
+            {receipts.count}
+            <ChevronRight size={16} />
+          </strong>
+        ) : (
+          <span className="link-text">
+            <Plus size={16} /> Add
+          </span>
+        )}
+      </button>
     </div>
   );
 }

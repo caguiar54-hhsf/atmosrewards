@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { ArrowLeft, Scale, FileText, Image as ImageIcon, CloudOff, ReceiptText, Gift, Palette, Mail, CalendarPlus, ChevronRight, Plus, Trash2, X, Award, Loader2, Sparkles, Upload, Check, Pencil, ChevronDown, Menu, LogOut, User, Camera, KeyRound, Plane, Search, Download, Star, MapPin, Briefcase, CreditCard, Sun, Moon, Route, Ruler } from "lucide-react";
+import { ArrowLeft, Scale, FileText, Image as ImageIcon, CloudOff, ReceiptText, Receipt, Gift, Palette, Mail, CalendarPlus, ChevronRight, Plus, Trash2, X, Award, Loader2, Sparkles, Upload, Check, Pencil, ChevronDown, Menu, LogOut, User, Camera, KeyRound, Plane, Search, Download, Star, MapPin, Briefcase, CreditCard, Sun, Moon, Route, Ruler } from "lucide-react";
 import { BoardingPass, FlightArc, Modal, RouteMap, TierGauge, Trend } from "./ui";
 import { AIRPORTS, autoDescription, cityOf, searchAirports } from "./airports";
 import TripBuilder, { homeAirport as homeFrom, makeEstimator } from "./TripBuilder";
@@ -9,7 +9,7 @@ import { learnRoutes, lifetimeMilesOf, METHODS, milestonesFor, repriceBooked, ro
 import { EarnMethod, Milestones, RouteList, TierBenefits } from "./Program";
 import { matchImport } from "./importMatch";
 import Perks from "./Perks";
-import { byExpiry, emptyPerks, isActive, left, openPicks, perkReminder } from "./perkRules";
+import { addDays, byExpiry, emptyPerks, isActive, left, openPicks, perkReminder } from "./perkRules";
 import { cachedPalette, cachePalette, paletteById, PALETTES } from "./palettes";
 import Welcome from "./Welcome";
 import QuickPoints from "./QuickPoints";
@@ -18,6 +18,8 @@ import { isOffline, staleKeys, staleSince } from "./lib/offline";
 import { PlanEditor, PlanList } from "./Plans";
 import TripCosts from "./TripCosts";
 import { byGroup, byPayer, costItems, sumCosts } from "./costGroups";
+import { allReceipts, needsReceipt, expensesOf, ReceiptStrip, ReceiptsWindow, ReceiptViewer } from "./Receipts";
+import { deleteReceipts, uploadReceipt } from "./lib/receiptFiles";
 import TripReport from "./TripReport";
 import PointsOrCash from "./PointsOrCash";
 import YearPicture from "./YearPicture";
@@ -753,6 +755,7 @@ export default function AtmosTracker({
   const [home, setHome] = useState("");
   const [offlineSince, setOfflineSince] = useState(null); // when the copy on screen was saved, if it is one
   const [editingPlan, setEditingPlan] = useState(null); // a hotel, car or event: { tripId, plan, mail, notice }
+  const [viewing, setViewing] = useState(null); // a receipt open full screen: { tripId, id }
   const [allCosts, setAllCosts] = useState(false);
   const [quick, setQuick] = useState(false); // the short form for points that aren't from a flight
   const [building, setBuilding] = useState(null); // the trip form: null, or { tripId, mail }
@@ -1106,7 +1109,11 @@ export default function AtmosTracker({
     setLifetimeStart(next);
     saveLifetimeStart(next);
   };
+  // The latest trips, for work that finishes later, like a receipt uploading.
+  const tripsNow = useRef(trips);
+  tripsNow.current = trips;
   const persistTrips = (next) => {
+    tripsNow.current = next;
     setTrips(next);
     saveTrips(next);
   };
@@ -1143,7 +1150,36 @@ export default function AtmosTracker({
     persistTrips(trips.map((t) => (t.id === id ? { ...t, ...patch } : t)));
   };
 
+  // Changes the list of receipts on one expense: the flights, or a hotel, car or other plan.
+  const changeReceipts = (tripId, expenseId, change) =>
+    persistTrips(
+      tripsNow.current.map((t) => {
+        if (t.id !== tripId) return t;
+        if (expenseId === "flights") return { ...t, receipts: change(t.receipts || []) };
+        return { ...t, plans: (t.plans || []).map((p) => (p.id === expenseId ? { ...p, receipts: change(p.receipts || []) } : p)) };
+      })
+    );
+  const addReceipts = async (tripId, expenseId, files) => {
+    for (const file of files) {
+      const receipt = await uploadReceipt(file);
+      changeReceipts(tripId, expenseId, (list) => [...list, receipt]);
+    }
+    showToast(files.length === 1 ? "Receipt added" : `${files.length} receipts added`);
+  };
+  const replaceReceipt = async (tripId, expenseId, old, file) => {
+    const receipt = await uploadReceipt(file);
+    changeReceipts(tripId, expenseId, (list) => list.map((r) => (r.id === old.id ? receipt : r)));
+    deleteReceipts([old]);
+    return receipt;
+  };
+  const removeReceipt = (tripId, expenseId, receipt) => {
+    changeReceipts(tripId, expenseId, (list) => list.filter((r) => r.id !== receipt.id));
+    deleteReceipts([receipt]);
+  };
+
   const deleteTrip = (id) => {
+    const gone = trips.find((t) => t.id === id);
+    if (gone) deleteReceipts(allReceipts(gone).map((x) => x.receipt));
     persistTrips(trips.filter((t) => t.id !== id));
     // Activities that belonged to this trip go back to being ungrouped, not deleted.
     persistTx(transactions.map((t) => (t.tripId === id ? { ...t, tripId: null } : t)));
@@ -2436,12 +2472,21 @@ function buildYearMonthGroups(source) {
           points={tripPointsCost(openTripView.trip)}
           money={fmtMoney}
           onFlights={() => setActiveModal(`trip-edit-${openTripView.trip.id}`)}
+          receipts={{ count: allReceipts(openTripView.trip).length, missing: expensesOf(openTripView.trip).filter(needsReceipt).length }}
+          onReceipts={() => setActiveModal(`receipts-${openTripView.trip.id}`)}
         />
         <PlanList
           trip={openTripView.trip}
           money={fmtMoney}
           onAdd={() => setEditingPlan({ tripId: openTripView.trip.id })}
           onEdit={(plan) => setEditingPlan({ tripId: openTripView.trip.id, plan })}
+          receipts={(plan) => (
+            <ReceiptStrip
+              expense={{ name: plan.name, receipts: plan.receipts || [] }}
+              onAdd={(files) => addReceipts(openTripView.trip.id, plan.id, files)}
+              onOpen={(r) => setViewing({ tripId: openTripView.trip.id, id: r.id })}
+            />
+          )}
         />
         {tripTags(openTripView.trip)}
         <div className="btn-row">
@@ -3153,6 +3198,15 @@ function buildYearMonthGroups(source) {
             <button
               className="menu-item"
               onClick={() => {
+                setActiveModal(`receipts-${openTripId || ""}`);
+                setMenuOpen(false);
+              }}
+            >
+              <Receipt size={16} /> Receipts
+            </button>
+            <button
+              className="menu-item"
+              onClick={() => {
                 setActiveModal("fare");
                 setMenuOpen(false);
               }}
@@ -3430,6 +3484,7 @@ function buildYearMonthGroups(source) {
               (() => {
                 const plans = trips.find((t) => t.id === editingPlan.tripId)?.plans || [];
                 updateTrip(editingPlan.tripId, { plans: plans.filter((x) => x.id !== editingPlan.plan.id) });
+                deleteReceipts(plans.find((x) => x.id === editingPlan.plan.id)?.receipts || []);
                 setEditingPlan(null);
               })
             }
@@ -3453,6 +3508,40 @@ function buildYearMonthGroups(source) {
             />
           );
         })()
+      )}
+
+      {typeof activeModal === "string" &&
+        activeModal.startsWith("receipts-") &&
+        (() => {
+          const views = [...tripViews].sort((a, b) => (b.startDate || "").localeCompare(a.startDate || ""));
+          // Opened from the menu: the trip under way or just finished, otherwise the next one.
+          const picked =
+            views.find((v) => `receipts-${v.trip.id}` === activeModal) ||
+            views.find((v) => v.startDate && v.startDate <= today && v.endDate >= addDays(today, -14)) ||
+            views.filter((v) => v.startDate > today).pop() ||
+            views[0];
+          return (
+            <ReceiptsWindow
+              trips={views.map((v) => ({ id: v.trip.id, label: `${v.trip.name}${v.startDate ? `, ${fmtDate(v.startDate)}` : ""}` }))}
+              trip={picked?.trip}
+              money={fmtMoney}
+              onTrip={(id) => setActiveModal(`receipts-${id}`)}
+              onAdd={(expenseId, files) => addReceipts(picked.trip.id, expenseId, files)}
+              onOpen={(r) => setViewing({ tripId: picked.trip.id, id: r.id })}
+              onClose={() => setActiveModal(null)}
+            />
+          );
+        })()}
+
+      {viewing && trips.some((t) => t.id === viewing.tripId) && (
+        <ReceiptViewer
+          trip={trips.find((t) => t.id === viewing.tripId)}
+          startId={viewing.id}
+          money={fmtMoney}
+          onReplace={(expenseId, old, file) => replaceReceipt(viewing.tripId, expenseId, old, file)}
+          onDelete={(expenseId, receipt) => removeReceipt(viewing.tripId, expenseId, receipt)}
+          onClose={() => setViewing(null)}
+        />
       )}
 
       {activeModal === "fare" && (

@@ -50,3 +50,19 @@ create policy "users can delete their own avatar"
   on storage.objects for delete
   using (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);
 
+
+-- ---------------------------------------------------------------------------
+-- Receipts: a private bucket, one folder per user. Only the owner can see,
+-- add or delete what's in theirs.
+-- ---------------------------------------------------------------------------
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('receipts', 'receipts', false, 10485760, array['image/jpeg', 'application/pdf'])
+on conflict (id) do nothing;
+
+create policy "own receipts read" on storage.objects for select to authenticated
+  using (bucket_id = 'receipts' and (storage.foldername(name))[1] = (select auth.uid())::text);
+create policy "own receipts add" on storage.objects for insert to authenticated
+  with check (bucket_id = 'receipts' and (storage.foldername(name))[1] = (select auth.uid())::text);
+create policy "own receipts delete" on storage.objects for delete to authenticated
+  using (bucket_id = 'receipts' and (storage.foldername(name))[1] = (select auth.uid())::text);

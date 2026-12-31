@@ -8,7 +8,8 @@ export default defineConfig({
     VitePWA({
       registerType: "autoUpdate",
       includeAssets: ["icon.svg", "icon-180.png"],
-      workbox: { globPatterns: ["**/*.{js,css,html}", "**/*-latin-wght-normal-*.woff2", "**/{stars,clouds}-*.svg"] },
+      // The PDF reader is big and rarely needed, so it only downloads when a PDF receipt is opened.
+      workbox: { globIgnores: ["**/pdf*"], globPatterns: ["**/*.{js,css,html}", "**/*-latin-wght-normal-*.woff2", "**/{stars,clouds}-*.svg"] },
       manifest: {
         name: "Atmos Tracker",
         short_name: "Atmos Tracker",
