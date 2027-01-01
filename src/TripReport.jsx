@@ -1,3 +1,4 @@
+import { useEscape } from "./lib/useEscape";
 import React, { useEffect, useState } from "react";
 import { Check, Copy, Printer, X } from "lucide-react";
 import { cityOf } from "./airports";
@@ -67,6 +68,7 @@ export default function TripReport({ trip, legs, dates, name, pointsUsed, onPurp
     }
   };
 
+  useEscape(onClose);
   return (
     <div className="sheet statement report" role="dialog" aria-modal="true" aria-label="Trip report">
       <div className="sheet-body">

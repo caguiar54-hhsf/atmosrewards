@@ -826,7 +826,7 @@ body { margin: 0; background: var(--bg); }
   .app-root:has(.statement) > *:not(.statement) { display: none !important; }
   .statement { position: static; overflow: visible; display: block; }
   .statement .sheet-body { max-width: none; padding: 0; display: block; }
-  .statement .sheet-body > * { margin-bottom: 12px; }
+  .statement .sheet-body > *, .statement .group > * { margin-bottom: 12px; }
   .statement .pass { --p-bg: #fff; --p-muted: #444; --p-line: #999; color: #000; border: 1px solid #ccc; }
   .app-root .statement .pass-solid { color: #000; }
   .statement .pass-perf::before { border-top-color: #999; }
@@ -1009,8 +1009,11 @@ body { margin: 0; background: var(--bg); }
 .welcome-ask { width: 100%; font-size: 15px; }
 .app-root .hero-sub .link-text { min-height: 44px; margin: -12px 0; padding: 0; border: 0; background: none; }
 
-/* ---------- desktop ---------- */
+/* Groups only matter on a computer. On a phone their contents simply follow each other. */
 .group { display: contents; }
+
+@media screen {
+/* ---------- desktop ---------- */
 .app-root.wide { max-width: none; padding-left: 248px; }
 .wide .board-main { padding-bottom: 48px; }
 .wide .tab-bar, .wide .hero-head { display: none; }
@@ -1056,3 +1059,44 @@ body { margin: 0; background: var(--bg); }
 .wide .other-main .group-main { grid-row: 2; }
 .wide .other-main .group-side { grid-row: 2 / span 2; }
 .wide .home-grid.other-main .group-more { grid-column: 1; grid-row: 3; }
+
+/* Statement, receipts and programs fill the space beside the menu */
+.wide .sheet:is(.statement, .receipts, .programs) { left: 248px; z-index: 15; background: none; }
+.wide:has(> .sheet:is(.statement, .receipts, .programs)) .board-main { visibility: hidden; }
+.wide .sheet:is(.statement, .receipts, .programs) .sheet-body { max-width: 1240px; padding: 30px 32px 48px; margin: 0; }
+.wide .sheet .hint { max-width: 70ch; }
+.wide .sheet-body > .group.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 18px; }
+.wide .receipts .field { max-width: 420px; flex: none; }
+.wide .receipts .receipt-group { position: relative; min-height: 190px; align-content: start; }
+.app-root.wide .receipts .receipt-thumb { width: 84px; height: 108px; }
+.wide .statement:not(.report) .sheet-body { display: grid; grid-template-columns: 380px minmax(0, 1fr); grid-template-rows: auto auto auto 1fr; gap: 18px; align-items: start; }
+.wide .statement:not(.report) :is(.screen-head, .statement-period) { grid-column: 1 / -1; }
+.wide .statement-side { grid-column: 1; grid-row: 3; }
+.wide .statement-more { grid-column: 1; grid-row: 4; }
+.wide .statement-months { grid-column: 2; grid-row: 3 / span 2; }
+/* One line for each entry, with its numbers in columns */
+.wide .statement-months table { display: block; }
+.wide .statement-months :is(thead, tbody, tfoot) { display: grid; grid-template-columns: minmax(0, 1fr) repeat(4, 92px); align-items: center; }
+.wide .statement-months tr { display: contents; }
+.wide .statement-months :is(tbody, tfoot) { border-top: 1px solid var(--line); min-height: 58px; }
+.wide .statement-months thead tr::before { content: ""; }
+.wide .statement-months thead th { position: static; }
+.wide .statement-months :is(thead th, td) { text-align: right; }
+.wide .statement-months :is(tbody, tfoot) :is(th, td) { padding: 8px 0; }
+.wide .report .sheet-body { max-width: 860px; margin: 0 auto; }
+
+/* Forms open as a window in the middle */
+.wide .sheet:not(.statement, .receipts, .programs) { background: rgba(4, 9, 22, 0.62); }
+.wide .sheet:not(.statement, .receipts, .programs) .sheet-body { flex: 0 0 auto; max-width: 640px; margin: 48px auto; padding: 28px 30px 30px; border-radius: 30px; background: var(--bg); }
+.wide .sheet .sheet-body:has(.form-list):has(.trip-left) { max-width: 1020px; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 18px 24px; align-items: start; }
+.wide .sheet-body:has(.form-list):has(.trip-left) > :not(.trip-left, .form-list) { grid-column: 1 / -1; }
+.wide .sheet .sheet-body:has(+ .sheet-foot) { margin-bottom: 0; border-radius: 30px 30px 0 0; }
+.wide .sheet-body + .sheet-foot { flex: 0 0 auto; max-width: 640px; margin: 0 auto 48px; padding: 14px 30px 24px; border-radius: 0 0 30px 30px; background: var(--bg); }
+.wide .sheet-body:has(.form-list):has(.trip-left) + .sheet-foot { max-width: 1020px; }
+.wide .sheet-foot .save-btn { display: block; max-width: 360px; margin-left: auto; }
+.wide .modal-backdrop { align-items: center; padding: 32px; }
+.wide .modal-card { max-width: 600px; max-height: 100%; padding: 26px 28px 28px; border-radius: 30px; }
+}
+
+/* ---------- dropping a receipt ---------- */
+.drop-note { width: 100%; min-height: 76px; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 14px; border: 2px dashed var(--accent); border-radius: 18px; color: var(--accent-text); font-weight: 600; font-size: 15px; pointer-events: none; }

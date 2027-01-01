@@ -472,6 +472,7 @@ export default function TripBuilder({ home: savedHome = "", initialTripId, initi
           </p>
         )}
 
+        <div className="group trip-left">
         <div className="pass pass-solid pass-form trip-form">
           <div className="trip-form-head">
             {tripId === "new" ? (
@@ -658,6 +659,11 @@ export default function TripBuilder({ home: savedHome = "", initialTripId, initi
                 : "Points are estimated from your past flights."}{" "}
               They count once you've flown. Tap a flight to change them.</>}
             </p>
+          </>
+        )}
+        </div>
+        {legs.length > 0 && !draft && (
+          <>
             <div className="form-list">
               {(programs.length > 0 || elsewhere) && (
                 <label>

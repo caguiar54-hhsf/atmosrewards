@@ -1,3 +1,4 @@
+import { useEscape } from "./lib/useEscape";
 import React, { useState } from "react";
 import { Check, Pencil, Plus, X } from "lucide-react";
 import { Modal } from "./ui";
@@ -152,6 +153,7 @@ export default function OtherPrograms({ programs, main, atmos, today, fmt, onSav
     onSave(programs.filter((x) => x.id !== editing.id));
     setEditing(null);
   };
+  useEscape(onClose);
   return (
     <div className="sheet programs" role="dialog" aria-modal="true" aria-label="Your programs">
       <div className="sheet-body">
@@ -162,6 +164,7 @@ export default function OtherPrograms({ programs, main, atmos, today, fmt, onSav
           </button>
         </div>
         <p className="hint">Your main program is the one on Home and Status. You can change it anytime, and nothing is lost.</p>
+        <div className="group card-grid">
         <section className="card program">
           <div className="card-head">
             <div>
@@ -204,6 +207,7 @@ export default function OtherPrograms({ programs, main, atmos, today, fmt, onSav
             </section>
           );
         })}
+        </div>
         <div className="group-heading">Add another program</div>
         <div className="source-list">
           {unused.map(([id, a]) => (

@@ -14,7 +14,7 @@ import { cachedPalette, cachePalette, paletteById, PALETTES } from "./palettes";
 import Welcome from "./Welcome";
 import QuickPoints from "./QuickPoints";
 import { useWide } from "./lib/useWide";
-import SideRail from "./SideRail";
+import SideRail, { SHEET_PAGES } from "./SideRail";
 import OtherPrograms, { ProgramForm } from "./OtherPrograms";
 import { AtmosCard, ProgramHero, ProgramStatus, ProgramTierCard } from "./ProgramHome";
 import { mainOf, programName, programReminder } from "./programs";
@@ -3121,10 +3121,13 @@ function buildYearMonthGroups(source) {
             <SideRail
               user={user}
               avatar={<AvatarCircle user={user} size={36} />}
-              current={pickedTrip ? "trips" : tab}
-              onTab={goTab}
+              current={SHEET_PAGES.find((p) => activeModal?.startsWith(p)) || (activeModal?.startsWith("report-") || pickedTrip ? "trips" : tab)}
+              onTab={(next) => {
+                setActiveModal(null);
+                goTab(next);
+              }}
               onAdd={() => setBuilding({ tripId: "new" })}
-              onOpen={setActiveModal}
+              onOpen={(id) => setActiveModal(id === "receipts-" ? `receipts-${openTripView?.trip.id || ""}` : id)}
               onMore={() => setMenuOpen(true)}
             />
           )}

@@ -1,3 +1,4 @@
+import { useEscape } from "./lib/useEscape";
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { buildRouteMap, placeLabels, routeKey } from "./geo";
@@ -279,6 +280,7 @@ export function TierGauge({ value, booked = 0, tiers, compact, unit = "status po
 }
 
 export function Modal({ title, onClose, children }) {
+  useEscape(onClose);
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-card" onClick={(e) => e.stopPropagation()}>

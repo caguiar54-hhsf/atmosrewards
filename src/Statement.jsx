@@ -1,3 +1,4 @@
+import { useEscape } from "./lib/useEscape";
 import React, { useEffect, useMemo, useState } from "react";
 import { ChevronDown, Download, Printer, X } from "lucide-react";
 import { buildStatement, statementCSV } from "./statementMath";
@@ -36,6 +37,7 @@ export default function Statement({ counted, opening, today, name, titleOf, date
     };
   }, [printing]);
 
+  useEscape(onClose);
   return (
     <div className="sheet statement" role="dialog" aria-modal="true" aria-label="Points statement">
       <div className="sheet-body">
@@ -75,6 +77,7 @@ export default function Statement({ counted, opening, today, name, titleOf, date
           )}
         </div>
 
+        <div className="group statement-side">
         <div className="pass pass-solid">
           <span className="pass-top statement-top">
             <span className="pass-title-row">
@@ -126,7 +129,9 @@ export default function Statement({ counted, opening, today, name, titleOf, date
           </div>
         </div>
         <p className="hint">Status points count toward your tier. They're separate from the points you can spend.</p>
+        </div>
 
+        <div className="group statement-months">
         {s.months.length === 0 && <p className="empty">No activity in this period.</p>}
         {s.months.map((m, i) => (
           <section className="statement-month" key={m.key || "none"}>
@@ -183,6 +188,8 @@ export default function Statement({ counted, opening, today, name, titleOf, date
             )}
           </section>
         ))}
+        </div>
+        <div className="group statement-more">
         <div className="btn-row no-print">
           <button className="btn btn-ghost" onClick={() => setPrinting(true)}>
             <Printer size={16} /> Print or PDF
@@ -192,6 +199,7 @@ export default function Statement({ counted, opening, today, name, titleOf, date
           </button>
         </div>
         <p className="hint">From what you've logged in Kōlea. It isn't an official Alaska Airlines statement.</p>
+        </div>
       </div>
     </div>
   );

@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, FileText, Loader2, Plus, RefreshCw, Share, Trash2, X } from "lucide-react";
 import { receiptFile, receiptPictures } from "./lib/receiptFiles";
 import { plansOf } from "./Plans";
+import { useEscape } from "./lib/useEscape";
+import { useWide } from "./lib/useWide";
 
 // Everything on a trip that can have a receipt. The flights' receipts sit on the trip itself.
 export const expensesOf = (trip) => [
@@ -38,7 +40,7 @@ function Thumb({ receipt, label, onOpen }) {
   const [{ urls, status }] = usePictures(receipt);
   return (
     <button type="button" className="receipt-thumb" onClick={onOpen} aria-label={label}>
-      {urls[0] ? <img src={urls[0]} alt="" /> : status === "loading" ? <Loader2 size={20} className="spin" /> : <FileText size={22} />}
+      {urls[0] ? <img src={urls[0]} alt="" draggable={false} /> : status === "loading" ? <Loader2 size={20} className="spin" /> : <FileText size={22} />}
     </button>
   );
 }
@@ -82,21 +84,98 @@ function PickFile({ className, label, children, multiple, onFiles }) {
   );
 }
 
+const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
+
+// A file dropped just beside an expense would otherwise replace the whole app with that file.
+function keepPage(e) {
+  if (!hasFiles(e) || e.defaultPrevented) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = "none";
+}
+
+// Takes files dragged from the computer onto the card this strip sits in.
+function useDrop(ref, onFiles) {
+  const [state, setState] = useState({ over: false, busy: false, error: "" });
+  const latest = useRef(onFiles);
+  latest.current = onFiles;
+  useEffect(() => {
+    const spot = ref.current.closest("[data-drop]") || ref.current;
+    let depth = 0;
+    let busy = false;
+    let here = true;
+    const set = (next) => here && setState((s) => ({ ...s, ...next }));
+    const enter = (e) => {
+      if (!hasFiles(e)) return;
+      depth += 1;
+      set({ over: true });
+    };
+    const leave = (e) => {
+      if (!hasFiles(e)) return;
+      depth = Math.max(0, depth - 1);
+      if (!depth) set({ over: false });
+    };
+    const over = (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = busy ? "none" : "copy";
+    };
+    const drop = async (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      depth = 0;
+      const files = [...e.dataTransfer.files];
+      if (busy || !files.length) return set({ over: false });
+      busy = true;
+      set({ over: false, busy: true, error: "" });
+      let error = "";
+      try {
+        await latest.current(files);
+      } catch (err) {
+        error = err.message;
+      }
+      busy = false;
+      set({ busy: false, error });
+    };
+    const on = [[spot, "dragenter", enter], [spot, "dragleave", leave], [spot, "dragover", over], [spot, "drop", drop], [window, "dragover", keepPage], [window, "drop", keepPage]];
+    on.forEach(([to, name, fn]) => to.addEventListener(name, fn));
+    return () => {
+      here = false;
+      on.forEach(([to, name, fn]) => to.removeEventListener(name, fn));
+    };
+  }, []);
+  return state;
+}
+
 export function ReceiptStrip({ expense, onAdd, onOpen }) {
+  const strip = useRef(null);
+  const { over, busy, error } = useDrop(strip, onAdd);
   return (
-    <div className="receipt-strip">
+    <div className="receipt-strip" ref={strip}>
       {expense.receipts.map((r, i) => (
         <Thumb key={r.id} receipt={r} label={`Open receipt ${i + 1} for ${expense.name}`} onOpen={() => onOpen(r)} />
       ))}
       <PickFile className="receipt-add" label={`Add receipt for ${expense.name}`} multiple onFiles={onAdd}>
         <Plus size={16} /> Add receipt
       </PickFile>
+      {(over || busy) && (
+        <div className="drop-note" role="status">
+          {busy ? <Loader2 size={18} className="spin" /> : <Plus size={18} />}
+          {busy ? "Saving" : `Drop it on ${expense.name}`}
+        </div>
+      )}
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
 
 // Every receipt on a trip in one place, by expense.
 export function ReceiptsWindow({ trips, trip, money, onTrip, onAdd, onOpen, onClose }) {
+  useEscape(onClose);
+  const wide = useWide();
   const expenses = trip ? expensesOf(trip) : [];
   const missing = expenses.filter(needsReceipt).length;
   const count = expenses.reduce((s, e) => s + e.receipts.length, 0);
@@ -128,8 +207,10 @@ export function ReceiptsWindow({ trips, trip, money, onTrip, onAdd, onOpen, onCl
             {missing > 0 && ` ${missing} ${missing === 1 ? "expense still needs" : "expenses still need"} one.`}
           </p>
         )}
+        {wide && trip && <p className="hint">Drag a photo or PDF from your computer onto an expense, or use Add receipt.</p>}
+        <div className="group card-grid">
         {expenses.map((e) => (
-          <section className="card receipt-group" key={e.id}>
+          <section className="card receipt-group" data-drop key={e.id}>
             <div className="card-head">
               <strong>{e.name}</strong>
               {e.amount > 0 && <span className="num num-sm">{money(e.amount)}</span>}
@@ -137,6 +218,7 @@ export function ReceiptsWindow({ trips, trip, money, onTrip, onAdd, onOpen, onCl
             <ReceiptStrip expense={e} onAdd={(files) => onAdd(e.id, files)} onOpen={onOpen} />
           </section>
         ))}
+        </div>
         {trip && <p className="hint">Only you can open these. Keep the originals until you've been paid back.</p>}
       </div>
     </div>
@@ -154,13 +236,13 @@ export function ReceiptViewer({ trip, startId, money, onReplace, onDelete, onClo
   }, [!item]);
   useEffect(() => {
     const keys = (e) => {
-      if (e.key === "Escape") onClose();
       if (e.key === "ArrowRight" && list[at + 1]) setId(list[at + 1].receipt.id);
       if (e.key === "ArrowLeft" && at > 0) setId(list[at - 1].receipt.id);
     };
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
   });
+  useEscape(onClose);
   if (!item) return null;
   const { receipt, expense } = item;
   return (

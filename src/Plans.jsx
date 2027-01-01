@@ -17,7 +17,7 @@ export const planWhen = (p, side) => (p[side] ? [planDay(p[side]), fmtTime(p[`${
 function PlanCard({ plan, onEdit, money, receipts }) {
   const { Icon, name, start, end } = PLAN_TYPES[plan.type] || PLAN_TYPES.other;
   return (
-    <div className="plan">
+    <div className="plan" data-drop>
       <Icon size={20} className="plan-icon" aria-label={name} />
       <div className="plan-main">
         <strong>{plan.name}</strong>
