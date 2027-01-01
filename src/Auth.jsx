@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { LEGAL_DATE, LegalLink } from "./Legal";
 import { supabase } from "./lib/supabaseClient";
 
 // mode: 'signin' | 'signup' | 'forgot' | 'reset'
@@ -45,7 +46,7 @@ export default function Auth({ mode: initialMode = "signin" }) {
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
-        options: { emailRedirectTo: window.location.origin, data: { full_name: name.trim() } },
+        options: { emailRedirectTo: window.location.origin, data: { full_name: name.trim(), agreed_to: LEGAL_DATE } },
       });
       if (error) {
         setStatus("error");
@@ -169,6 +170,11 @@ export default function Auth({ mode: initialMode = "signin" }) {
                 {message}
               </p>
             )}
+            {mode === "signup" && (
+              <p className="legal-note">
+                By creating an account, you agree to the <LegalLink page="terms">Terms of use</LegalLink> and <LegalLink page="privacy">Privacy policy</LegalLink>.
+              </p>
+            )}
             <button type="submit" disabled={status === "busy"} className="btn btn-primary">
               {status === "busy"
                 ? "Please wait..."
@@ -194,6 +200,11 @@ export default function Auth({ mode: initialMode = "signin" }) {
             </button>
           )}
         </div>
+        {mode !== "signup" && (
+          <p className="legal-note">
+            <LegalLink page="terms">Terms of use</LegalLink> and <LegalLink page="privacy">Privacy policy</LegalLink>
+          </p>
+        )}
       </div>
     </div>
   );

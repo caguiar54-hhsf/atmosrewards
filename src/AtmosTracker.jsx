@@ -14,6 +14,8 @@ import { cachedPalette, cachePalette, paletteById, PALETTES } from "./palettes";
 import Welcome from "./Welcome";
 import QuickPoints from "./QuickPoints";
 import { useWide } from "./lib/useWide";
+import { LegalLink } from "./Legal";
+import DeleteAccount from "./DeleteAccount";
 import SideRail, { SHEET_PAGES } from "./SideRail";
 import OtherPrograms, { ProgramForm } from "./OtherPrograms";
 import { AtmosCard, ProgramHero, ProgramStatus, ProgramTierCard } from "./ProgramHome";
@@ -731,6 +733,7 @@ const noop = async () => {
 export default function AtmosTracker({
   user = { email: "you@example.com", fullName: "You", avatarUrl: null },
   onSignOut = noop,
+  onDeleteAccount = noop,
   onUpdateProfile = noop,
   onChangePassword = noop,
   onUploadAvatar = noop,
@@ -3449,6 +3452,18 @@ function buildYearMonthGroups(source) {
             >
               <LogOut size={16} /> Sign out
             </button>
+            <button
+              className="menu-item"
+              onClick={() => {
+                setActiveModal("deleteAccount");
+                setMenuOpen(false);
+              }}
+            >
+              <Trash2 size={16} /> Delete my account
+            </button>
+            <p className="legal-note menu-legal">
+              <LegalLink page="terms">Terms of use</LegalLink> and <LegalLink page="privacy">Privacy policy</LegalLink>
+            </p>
           </div>
         </div>
       )}
@@ -3464,6 +3479,12 @@ function buildYearMonthGroups(source) {
             }}
             onCancel={() => setActiveModal(null)}
           />
+        </Modal>
+      )}
+
+      {activeModal === "deleteAccount" && (
+        <Modal title="Delete my account" onClose={() => setActiveModal(null)}>
+          <DeleteAccount email={user.email} onDelete={onDeleteAccount} onExport={() => setActiveModal("export")} onCancel={() => setActiveModal(null)} />
         </Modal>
       )}
 

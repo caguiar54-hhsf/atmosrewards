@@ -3,6 +3,7 @@ import { supabase } from "./lib/supabaseClient";
 import { installStorageShim } from "./lib/storageShim";
 import { forgetAll, hasSignIn, isOffline, lastUser, rememberUser } from "./lib/offline";
 import { deriveUser, updateProfile, changePassword, uploadAvatar } from "./lib/profile";
+import { deleteAccount } from "./lib/deleteAccount";
 import Auth from "./Auth";
 import AtmosTracker from "./AtmosTracker";
 
@@ -64,6 +65,7 @@ export default function App() {
     <AtmosTracker
       user={user}
       onSignOut={() => supabase.auth.signOut()}
+      onDeleteAccount={deleteAccount}
       onUpdateProfile={(p) => updateProfile(p)}
       onChangePassword={(newPassword) => changePassword(newPassword)}
       onUploadAvatar={(file) => uploadAvatar(file)}
