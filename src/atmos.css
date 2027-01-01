@@ -1042,7 +1042,7 @@ body { margin: 0; background: var(--bg); }
 .wide .status-grid .group-side { grid-row: 2 / span 2; }
 .wide .status-grid .group-more { grid-column: 1; grid-row: 3; }
 .wide .status-grid > .card:not(.group-more) { grid-column: 1 / -1; }
-.wide .screen-head .round-btn { display: none; }
+.wide .board-main .screen-head .round-btn { display: none; }
 .wide .section-head { margin-top: 0; }
 
 .trips-split { display: grid; grid-template-columns: 420px minmax(0, 1fr); height: 100vh; height: 100dvh; margin-bottom: -48px; }
@@ -1056,3 +1056,4 @@ body { margin: 0; background: var(--bg); }
 .wide .other-main .group-main { grid-row: 2; }
 .wide .other-main .group-side { grid-row: 2 / span 2; }
 .wide .home-grid.other-main .group-more { grid-column: 1; grid-row: 3; }
+@media print { .app-root.wide { padding-left: 0; } }
