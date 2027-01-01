@@ -223,7 +223,7 @@ export function BoardingPass({ title, dates, from, to, facts, codes, seats = [],
 }
 
 // Half-circle gauge running from zero to the top tier, with a mark at each tier.
-export function TierGauge({ value, tiers, compact, unit = "status points" }) {
+export function TierGauge({ value, booked = 0, tiers, compact, unit = "status points" }) {
   const max = tiers[tiers.length - 1].threshold;
   const R = 135;
   const at = (v) => {
@@ -232,6 +232,8 @@ export function TierGauge({ value, tiers, compact, unit = "status points" }) {
   };
   const [x, y] = at(value);
   const pct = Math.min(100, (value / max) * 100);
+  // Booked but not flown: a lighter stretch that starts where the flown part ends.
+  const ahead = Math.min(100, ((value + booked) / max) * 100) - pct;
   const reached = tiers.filter((t) => value >= t.threshold);
   const sw = compact ? 20 : 12;
   return (
@@ -241,9 +243,19 @@ export function TierGauge({ value, tiers, compact, unit = "status points" }) {
       role="img"
       aria-label={`${value.toLocaleString()} ${unit}. ${
         reached.length ? `${reached[reached.length - 1].name} reached.` : "No tier reached yet."
-      }`}
+      }${booked > 0 ? ` ${booked.toLocaleString()} more booked, not flown yet.` : ""}`}
     >
       <path className="gauge-track" d="M20 150a135 135 0 0 1 270 0" strokeWidth={sw} />
+      {ahead > 0 && (
+        <path
+          className="gauge-booked"
+          d="M20 150a135 135 0 0 1 270 0"
+          pathLength="100"
+          strokeWidth={sw}
+          strokeDasharray={`${ahead} 200`}
+          strokeDashoffset={-pct}
+        />
+      )}
       {pct > 0 && (
         <path
           className="gauge-fill"

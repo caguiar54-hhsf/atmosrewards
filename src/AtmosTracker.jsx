@@ -1439,6 +1439,9 @@ export default function AtmosTracker({
   }, [confirmedTransactions, yearNow]);
 
   const [viewYear, setViewYear] = useState(yearNow);
+  // Status points from flights that are booked but not flown, which don't count yet.
+  const bookedStatusIn = (year) =>
+    plannedTransactions.filter((t) => !t.program && isValidISODate(t.date) && yearOf(t.date) === year).reduce((s, t) => s + (t.statusPoints || 0), 0);
   // Left open over New Year's: move on to the new year, unless an older one was being looked at.
   const shownYear = useRef(yearNow);
   useEffect(() => {
@@ -2341,7 +2344,7 @@ function buildYearMonthGroups(source) {
           <ProgramTierCard program={main} yearNow={yearNow} today={today} fmt={fmtDate} onOpen={() => goTab("status")} />
         ) : (
         <button className="card tier-card" onClick={() => goTab("status")}>
-          <TierGauge value={statusThisYearAlways} tiers={TIERS} compact />
+          <TierGauge value={statusThisYearAlways} booked={bookedStatusIn(yearNow)} tiers={TIERS} compact />
           <span className="tier-card-text">
             <span className="display-md">{heldTier ? heldTier.name : "No tier yet"}</span>
             <span className="muted">
@@ -2359,6 +2362,7 @@ function buildYearMonthGroups(source) {
                 "Top tier reached"
               )}
             </span>
+            {bookedStatusIn(yearNow) > 0 && <span className="muted tier-booked">{bookedStatusIn(yearNow).toLocaleString()} booked, not flown yet</span>}
           </span>
         </button>
         )}
@@ -2915,13 +2919,18 @@ function buildYearMonthGroups(source) {
       ) : (
         <>
           <div className="gauge-wrap">
-            <TierGauge value={statusForViewYear} tiers={TIERS} />
+            <TierGauge value={statusForViewYear} booked={bookedStatusIn(viewYear)} tiers={TIERS} />
             <div className="gauge-text">
               <span className="display-lg">{(viewYear === yearNow ? heldTier : tierInfo.current)?.name || "No tier yet"}</span>
               <strong className="num">{statusForViewYear.toLocaleString()}</strong>
               <span className="muted">status points in {viewYear}</span>
             </div>
           </div>
+          {bookedStatusIn(viewYear) > 0 && (
+            <p className="gauge-key">
+              <i /> {bookedStatusIn(viewYear).toLocaleString()} booked, not flown yet
+            </p>
+          )}
           {viewYear === yearNow && heldFromBefore && (
             <p className="hint hint-center">
               You still have {heldTier.name} from your {held.year} points, through {statusEnds(held.year)}.
@@ -2948,7 +2957,7 @@ function buildYearMonthGroups(source) {
                 <span className="muted">to go in {planYear}</span>
               </span>
               <PlanBar earned={plan.earned} booked={plan.booked} goal={planGoal.threshold} />
-              {plan.booked > 0 && <span className="muted">{plan.booked.toLocaleString()} already booked</span>}
+              {plan.booked > 0 && <span className="muted">{plan.booked.toLocaleString()} booked, not flown yet</span>}
             </button>
           )}
           <button className="card" onClick={() => setActiveModal("tierBenefits")}>
