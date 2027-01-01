@@ -767,6 +767,7 @@ export default function AtmosTracker({
   const [dismissedSuggestions, setDismissedSuggestions] = useState([]);
   const [lastImportAt, setLastImportAt] = useState(null);
   const [theme, setTheme] = useState("dark");
+  const [, setDay] = useState(todayISO);
   const [palette, setPalette] = useState(cachedPalette);
   const [lastExportAt, setLastExportAt] = useState(null);
   const [activityView, setActivityView] = useState("trip"); // 'trip' | 'date'
@@ -900,7 +901,11 @@ export default function AtmosTracker({
     loadAll();
     refreshInbox();
     // Coming back from the email app is just when a forwarded trip is likely to be waiting.
-    const onShow = () => document.visibilityState === "visible" && refreshInbox();
+    const onShow = () => {
+      if (document.visibilityState !== "visible") return;
+      setDay(todayISO()); // redraws when the date has changed since it was last open
+      refreshInbox();
+    };
     document.addEventListener("visibilitychange", onShow);
     return () => document.removeEventListener("visibilitychange", onShow);
   }, []);
@@ -1434,6 +1439,13 @@ export default function AtmosTracker({
   }, [confirmedTransactions, yearNow]);
 
   const [viewYear, setViewYear] = useState(yearNow);
+  // Left open over New Year's: move on to the new year, unless an older one was being looked at.
+  const shownYear = useRef(yearNow);
+  useEffect(() => {
+    const before = shownYear.current;
+    shownYear.current = yearNow;
+    if (before !== yearNow) setViewYear((v) => (v === before ? yearNow : v));
+  }, [yearNow]);
 
   const statusForViewYear = useMemo(
     () =>
@@ -1553,7 +1565,7 @@ export default function AtmosTracker({
       bonus: earned.reduce((s, t) => s + (t.bonusPoints || 0) + (t.nonStatusPoints || 0), 0),
       status: confirmedTransactions
         .filter((t) => viewYear === "all" || (isValidISODate(t.date) && yearOf(t.date) === viewYear))
-        .reduce((s, t) => s + (t.statusPoints || 0), 0),
+        .reduce((s, t) => s + statusDelta(t), 0),
     };
   }, [confirmedTransactions, viewYear]);
 
@@ -2905,7 +2917,7 @@ function buildYearMonthGroups(source) {
           <div className="gauge-wrap">
             <TierGauge value={statusForViewYear} tiers={TIERS} />
             <div className="gauge-text">
-              <span className="display-lg">{tierInfo.current ? tierInfo.current.name : "No tier yet"}</span>
+              <span className="display-lg">{(viewYear === yearNow ? heldTier : tierInfo.current)?.name || "No tier yet"}</span>
               <strong className="num">{statusForViewYear.toLocaleString()}</strong>
               <span className="muted">status points in {viewYear}</span>
             </div>
