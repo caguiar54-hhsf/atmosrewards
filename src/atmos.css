@@ -1052,3 +1052,7 @@ body { margin: 0; background: var(--bg); }
 .split-open .stack { max-width: 860px; margin: 0 auto; padding: 0 32px; }
 .split-open .trip-hero-plain { height: 30px; }
 .app-root .pass.picked { outline: 2.5px solid var(--accent); outline-offset: 3px; }
+/* With another airline as the main program the left side is short, so costs go there. */
+.wide .other-main .group-main { grid-row: 2; }
+.wide .other-main .group-side { grid-row: 2 / span 2; }
+.wide .home-grid.other-main .group-more { grid-column: 1; grid-row: 3; }

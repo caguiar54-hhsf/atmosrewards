@@ -2239,7 +2239,7 @@ function buildYearMonthGroups(source) {
         )}
       </div>
 
-      <div className="stack home-grid">
+      <div className={main ? "stack home-grid other-main" : "stack home-grid"}>
         <div className="group group-top">
         {offlineNote}
         {programNudge && !dismissedReminders.has(programNudge.id) && (
@@ -2384,7 +2384,7 @@ function buildYearMonthGroups(source) {
             <p className="muted">
               {transactions.some((t) => t.origin)
                 ? "Group your flights into a trip and it shows up here as a boarding pass."
-                : "Tap the plus button to add your flights. A trip shows up here as a boarding pass."}
+                : `${wide ? "Use Add a trip" : "Tap the plus button"} to add your flights. A trip shows up here as a boarding pass.`}
             </p>
             {!transactions.length && !main && (
               <button className="btn btn-primary" onClick={() => setActiveModal("import")}>
@@ -2836,7 +2836,7 @@ function buildYearMonthGroups(source) {
             </>
           )}
           {transactions.length === 0 && trips.length === 0 && (
-            <p className="empty">No activity yet. Tap the plus button to log a flight, card bonus or points you used.</p>
+            <p className="empty">No activity yet. {wide ? "Use Add a trip" : "Tap the plus button"} to log a flight, card bonus or points you used.</p>
           )}
           {query && tripViews.filter(matchesQuery).length === 0 && ungroupedYearGroups.length === 0 && (
             <p className="empty">Nothing matches "{searchQuery.trim()}".</p>
@@ -2885,7 +2885,7 @@ function buildYearMonthGroups(source) {
           )}
           <div className="activity-groups">{renderYearGroups(groupedActivity.years, !!query)}</div>
           {transactions.length === 0 && (
-            <p className="empty">No activity yet. Tap the plus button to log a flight, card bonus or points you used.</p>
+            <p className="empty">No activity yet. {wide ? "Use Add a trip" : "Tap the plus button"} to log a flight, card bonus or points you used.</p>
           )}
           {query && groupedActivity.years.length === 0 && <p className="empty">Nothing matches "{searchQuery.trim()}".</p>}
         </>
