@@ -508,8 +508,8 @@ body { margin: 0; background: var(--bg); }
 .menu-user-email { font-size: 13.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
 .menu-item { display: flex; align-items: center; gap: 14px; flex-shrink: 0; width: 100%; min-height: 46px; padding: 0 12px; border: 0; border-radius: 16px; background: none; font-size: 15.5px; text-align: left; }
 .menu-item svg { width: 19px; height: 19px; color: var(--muted); }
-.app-root .menu-item-danger { color: var(--danger); }
-.menu-divider { flex-shrink: 0; height: 1px; margin: 8px 12px; background: var(--line); }
+.menu-group { flex-shrink: 0; padding: 14px 0 10px; border-top: 1px solid var(--line); }
+.menu-group h2 { margin: 0; padding: 0 12px 4px; font-family: inherit; font-weight: 600; font-size: 14px; color: var(--muted); }
 @media (hover: hover) { .menu-item:hover { background: var(--panel); } }
 
 /* ---------- pop-ups ---------- */

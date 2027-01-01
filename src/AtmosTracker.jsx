@@ -1996,6 +1996,49 @@ function buildYearMonthGroups(source) {
       <option value="all">All time</option>
     </select>
   );
+  // Each item is its name, its icon, and the window it opens (or what it does).
+  const menuGroups = [
+    [
+      "Trips",
+      MAIL_DOMAIN && ["Email in a trip", Mail, "tripMail"],
+      ["Trip history", Briefcase, "tripHistory"],
+      ["Receipts", Receipt, `receipts-${openTripView?.trip.id || ""}`],
+      ["Flight credits", CreditCard, "creditsList"],
+      ["Airport lookup", MapPin, "airportLookup"],
+    ],
+    [
+      "Points and status",
+      ["Statement", ReceiptText, "statement"],
+      ["Points or cash", Scale, "fare"],
+      ["Redemption goals", Award, "goalsList"],
+      ["Tier benefits", Star, "tierBenefits"],
+      ["Your perks", Gift, "perks"],
+      ["Your programs", Layers, "programs"],
+    ],
+    [
+      "How points are counted",
+      ["How you earn", Route, "earnMethod"],
+      ["Route miles", Ruler, "routes"],
+      ["Beginning balance", Sparkles, "opening"],
+      ["Lifetime miles", Plane, "lifetime"],
+    ],
+    [
+      "App and data",
+      ["Colors", Palette, "colors"],
+      theme === "dark" ? ["Light mode", Sun, toggleTheme] : ["Dark mode", Moon, toggleTheme],
+      ["Import CSV", Upload, "import"],
+      ["Export data", Download, "export"],
+      ["Data health", Check, "dataHealth"],
+    ],
+    [
+      "Account",
+      ["Profile", User, "profile"],
+      ["Reset password", KeyRound, "password"],
+      ["Sign out", LogOut, () => (isOffline() ? showToast("Connect to the internet to sign out") : onSignOut())],
+      ["Delete my account", Trash2, "deleteAccount"],
+    ],
+  ];
+
   const menuButton = (
     <button className="round-btn" onClick={() => setMenuOpen(true)} aria-label="Open menu">
       <Menu size={20} strokeWidth={1.8} />
@@ -3240,227 +3283,24 @@ function buildYearMonthGroups(source) {
                 <div className="menu-user-email">{user.email}</div>
               </div>
             </div>
-            <button
-              className="menu-item"
-              onClick={() => {
-                setActiveModal("profile");
-                setMenuOpen(false);
-              }}
-            >
-              <User size={16} /> Profile
-            </button>
-            <button
-              className="menu-item"
-              onClick={() => {
-                setActiveModal("password");
-                setMenuOpen(false);
-              }}
-            >
-              <KeyRound size={16} /> Reset password
-            </button>
-            <button
-              className="menu-item"
-              onClick={() => {
-                setActiveModal("import");
-                setMenuOpen(false);
-              }}
-            >
-              <Upload size={16} /> Import CSV
-            </button>
-            <button
-              className="menu-item"
-              onClick={() => {
-                setActiveModal("opening");
-                setMenuOpen(false);
-              }}
-            >
-              <Sparkles size={16} /> Beginning balance
-            </button>
-            <button
-              className="menu-item"
-              onClick={() => {
-                setActiveModal("lifetime");
-                setMenuOpen(false);
-              }}
-            >
-              <Plane size={16} /> Lifetime miles
-            </button>
-            <button
-              className="menu-item"
-              onClick={() => {
-                setActiveModal("tierBenefits");
-                setMenuOpen(false);
-              }}
-            >
-              <Star size={16} /> Tier benefits
-            </button>
-            {MAIL_DOMAIN && (
-              <button
-                className="menu-item"
-                onClick={() => {
-                  setActiveModal("tripMail");
-                  setMenuOpen(false);
-                }}
-              >
-                <Mail size={16} /> Email in a trip
-              </button>
-            )}
-            <button
-              className="menu-item"
-              onClick={() => {
-                setActiveModal("earnMethod");
-                setMenuOpen(false);
-              }}
-            >
-              <Route size={16} /> How you earn
-            </button>
-            <button
-              className="menu-item"
-              onClick={() => {
-                setActiveModal("routes");
-                setMenuOpen(false);
-              }}
-            >
-              <Ruler size={16} /> Route miles
-            </button>
-            <button
-              className="menu-item"
-              onClick={() => {
-                setActiveModal("airportLookup");
-                setMenuOpen(false);
-              }}
-            >
-              <MapPin size={16} /> Airport lookup
-            </button>
-            <button
-              className="menu-item"
-              onClick={() => {
-                setActiveModal("tripHistory");
-                setMenuOpen(false);
-              }}
-            >
-              <Briefcase size={16} /> Trip history
-            </button>
-            <button
-              className="menu-item"
-              onClick={() => {
-                setActiveModal("statement");
-                setMenuOpen(false);
-              }}
-            >
-              <ReceiptText size={16} /> Statement
-            </button>
-            <button
-              className="menu-item"
-              onClick={() => {
-                setActiveModal(`receipts-${openTripId || ""}`);
-                setMenuOpen(false);
-              }}
-            >
-              <Receipt size={16} /> Receipts
-            </button>
-            <button
-              className="menu-item"
-              onClick={() => {
-                setActiveModal("fare");
-                setMenuOpen(false);
-              }}
-            >
-              <Scale size={16} /> Points or cash
-            </button>
-            <button
-              className="menu-item"
-              onClick={() => {
-                setActiveModal("perks");
-                setMenuOpen(false);
-              }}
-            >
-              <Gift size={16} /> Your perks
-            </button>
-            <button
-              className="menu-item"
-              onClick={() => {
-                setActiveModal("programs");
-                setMenuOpen(false);
-              }}
-            >
-              <Layers size={16} /> Your programs
-            </button>
-            <button
-              className="menu-item"
-              onClick={() => {
-                setActiveModal("creditsList");
-                setMenuOpen(false);
-              }}
-            >
-              <CreditCard size={16} /> Flight credits
-            </button>
-            <button
-              className="menu-item"
-              onClick={() => {
-                setActiveModal("dataHealth");
-                setMenuOpen(false);
-              }}
-            >
-              <Check size={16} /> Data health
-            </button>
-            <button
-              className="menu-item"
-              onClick={() => {
-                setActiveModal("goalsList");
-                setMenuOpen(false);
-              }}
-            >
-              <Award size={16} /> Redemption goals
-            </button>
-            <button
-              className="menu-item"
-              onClick={() => {
-                setActiveModal("export");
-                setMenuOpen(false);
-              }}
-            >
-              <Download size={16} /> Export data
-            </button>
-            <button
-              className="menu-item"
-              onClick={() => {
-                setActiveModal("colors");
-                setMenuOpen(false);
-              }}
-            >
-              <Palette size={16} /> Colors
-            </button>
-            <button
-              className="menu-item"
-              onClick={() => {
-                toggleTheme();
-                setMenuOpen(false);
-              }}
-            >
-              {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
-              {theme === "dark" ? "Light mode" : "Dark mode"}
-            </button>
-            <div className="menu-divider" />
-            <button
-              className="menu-item menu-item-danger"
-              onClick={() => {
-                setMenuOpen(false);
-                if (isOffline()) showToast("Connect to the internet to sign out");
-                else onSignOut();
-              }}
-            >
-              <LogOut size={16} /> Sign out
-            </button>
-            <button
-              className="menu-item"
-              onClick={() => {
-                setActiveModal("deleteAccount");
-                setMenuOpen(false);
-              }}
-            >
-              <Trash2 size={16} /> Delete my account
-            </button>
+            {menuGroups.map(([heading, ...items]) => (
+              <section key={heading} className="menu-group" aria-label={heading}>
+                <h2>{heading}</h2>
+                {items.filter(Boolean).map(([name, Icon, go]) => (
+                  <button
+                    key={name}
+                    className="menu-item"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      if (typeof go === "string") setActiveModal(go);
+                      else go();
+                    }}
+                  >
+                    <Icon size={16} /> {name}
+                  </button>
+                ))}
+              </section>
+            ))}
             <p className="legal-note menu-legal">
               <LegalLink page="terms">Terms of use</LegalLink> and <LegalLink page="privacy">Privacy policy</LegalLink>
             </p>
