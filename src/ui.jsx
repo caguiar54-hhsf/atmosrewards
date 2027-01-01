@@ -145,10 +145,10 @@ function RegionArc({ from, to }) {
   );
 }
 
-export function BoardingPass({ title, dates, from, to, facts, codes, seats = [], timeline, solid, onClick, tag }) {
+export function BoardingPass({ title, dates, from, to, facts, codes, seats = [], timeline, solid, onClick, tag, picked }) {
   const Tag = onClick ? "button" : "div";
   return (
-    <Tag className={`pass ${solid ? "pass-solid" : ""}`} onClick={onClick}>
+    <Tag className={`pass ${solid ? "pass-solid" : ""}${picked ? " picked" : ""}`} onClick={onClick}>
       <span className="pass-top">
         {title && (
           <span className="pass-title-row">

@@ -13,6 +13,8 @@ import { addDays, byExpiry, emptyPerks, isActive, left, openPicks, perkReminder 
 import { cachedPalette, cachePalette, paletteById, PALETTES } from "./palettes";
 import Welcome from "./Welcome";
 import QuickPoints from "./QuickPoints";
+import { useWide } from "./lib/useWide";
+import SideRail from "./SideRail";
 import OtherPrograms, { ProgramForm } from "./OtherPrograms";
 import { AtmosCard, ProgramHero, ProgramStatus, ProgramTierCard } from "./ProgramHome";
 import { mainOf, programName, programReminder } from "./programs";
@@ -1829,7 +1831,10 @@ function buildYearMonthGroups(source) {
     const byId = new Map(changed.map((t) => [t.id, t]));
     persistTx(transactions.map((t) => byId.get(t.id) || t));
   };
-  const openTripView = tripViews.find((v) => v.trip.id === openTripId) || null;
+  // On a computer, Trips always has one open beside the list: the one picked, or else the next one.
+  const wide = useWide();
+  const pickedTrip = tripViews.find((v) => v.trip.id === openTripId) || null;
+  const openTripView = pickedTrip || (wide && tab === "trips" ? featuredTrip || tripViews[0] || null : null);
 
   const yearLegs = useMemo(() => {
     const flown = confirmedTransactions.filter((t) => isValidISODate(t.date));
@@ -1920,6 +1925,7 @@ function buildYearMonthGroups(source) {
       codes={codesFor(v.trip)}
       seats={seatsFor(v)}
       onClick={() => openTrip(v.trip.id)}
+      picked={wide && v === openTripView}
       {...extra}
     />
   );
@@ -2170,7 +2176,7 @@ function buildYearMonthGroups(source) {
   };
 
   const HOME_PAD = { top: 84, bottom: 86, left: 34, right: 40 };
-  const homePad = useMemo(() => HOME_PAD, []);
+  const homePad = useMemo(() => (wide ? { ...HOME_PAD, top: 44, right: 70, bottom: 44, left: 400 } : HOME_PAD), [wide]);
   const tripPad = useMemo(() => ({ top: 88, bottom: 92, left: 48, right: 48 }), []);
   const query = searchQuery.trim().toLowerCase();
   const matchesQuery = (v) =>
@@ -2204,7 +2210,7 @@ function buildYearMonthGroups(source) {
         <RouteMap
           legs={homeLegs}
           highlight={featuredTrip ? featuredTrip.legs : undefined}
-          height={310}
+          height={wide ? 380 : 310}
           pad={homePad}
           label="Map of your flights"
         />
@@ -2233,7 +2239,8 @@ function buildYearMonthGroups(source) {
         )}
       </div>
 
-      <div className="stack">
+      <div className="stack home-grid">
+        <div className="group group-top">
         {offlineNote}
         {programNudge && !dismissedReminders.has(programNudge.id) && (
           <div className="reminder-banner mail-banner">
@@ -2340,6 +2347,8 @@ function buildYearMonthGroups(source) {
           </button>
         )}
 
+        </div>
+        <div className="group group-side">
         {main ? (
           <ProgramTierCard program={main} yearNow={yearNow} today={today} fmt={fmtDate} onOpen={() => goTab("status")} />
         ) : (
@@ -2385,6 +2394,8 @@ function buildYearMonthGroups(source) {
           </div>
         )}
 
+        </div>
+        <div className="group group-main">
         {main && <AtmosCard balance={balance} status={heldTier?.name} onOpen={() => setActiveModal("programs")} />}
         {!main && (
           <>
@@ -2478,6 +2489,8 @@ function buildYearMonthGroups(source) {
           </>
         )}
 
+        </div>
+        <div className="group group-more">
         {costChartData.length > 0 && (
           <div className="card">
             <div className="card-head">
@@ -2519,6 +2532,7 @@ function buildYearMonthGroups(source) {
             )}
           </div>
         )}
+        </div>
       </div>
     </>
   );
@@ -2890,7 +2904,8 @@ function buildYearMonthGroups(source) {
   const milestoneYear = viewYear === "all" ? yearNow : viewYear;
   const nextMilestone = milestonesFor(milestoneYear).find((m) => statusForViewYear < m.at);
   const statusScreen = (
-    <div className="stack stack-top">
+    <div className="stack stack-top status-grid">
+      <div className="group group-top">
       <div className="screen-head">
         <h1>{main && peekAtmos ? "Atmos status" : "Status"}</h1>
         <div className="head-actions">
@@ -2908,6 +2923,7 @@ function buildYearMonthGroups(source) {
           <ArrowLeft size={16} /> Back to {main.name}
         </button>
       )}
+      </div>
       {(!main || peekAtmos) && (
         <>
       {viewYear === "all" ? (
@@ -2918,6 +2934,7 @@ function buildYearMonthGroups(source) {
         </div>
       ) : (
         <>
+          <div className="group group-main">
           <div className="gauge-wrap">
             <TierGauge value={statusForViewYear} booked={bookedStatusIn(viewYear)} tiers={TIERS} />
             <div className="gauge-text">
@@ -2960,6 +2977,8 @@ function buildYearMonthGroups(source) {
               {plan.booked > 0 && <span className="muted">{plan.booked.toLocaleString()} booked, not flown yet</span>}
             </button>
           )}
+          </div>
+          <div className="group group-side">
           <button className="card" onClick={() => setActiveModal("tierBenefits")}>
             <span className="card-head">
               <span>Your tiers</span>
@@ -3042,11 +3061,12 @@ function buildYearMonthGroups(source) {
               </span>
             </div>
           )}
+          </div>
         </>
       )}
 
       {statusChart.length > 1 && (
-        <div className="card">
+        <div className="card group-more">
           <Trend
             label="Status points"
             data={statusChart}
@@ -3066,7 +3086,7 @@ function buildYearMonthGroups(source) {
   );
 
   return (
-    <div className="app-root">
+    <div className={wide ? "app-root wide" : "app-root"}>
       {(pullDisplay > 0 || refreshing) && (
         <div className="pull-indicator" style={{ height: refreshing ? 50 : pullDisplay }}>
           <Loader2
@@ -3097,8 +3117,26 @@ function buildYearMonthGroups(source) {
         </div>
       ) : (
         <>
+          {wide && (
+            <SideRail
+              user={user}
+              avatar={<AvatarCircle user={user} size={36} />}
+              current={pickedTrip ? "trips" : tab}
+              onTab={goTab}
+              onAdd={() => setBuilding({ tripId: "new" })}
+              onOpen={setActiveModal}
+              onMore={() => setMenuOpen(true)}
+            />
+          )}
           <main className="board-main">
-            {openTripView ? tripScreen : tab === "home" ? homeScreen : tab === "trips" ? tripsScreen : statusScreen}
+            {wide && (pickedTrip || tab === "trips") ? (
+              <div className="trips-split">
+                <div className="split-list">{tripsScreen}</div>
+                <div className="split-open" key={openTripView?.trip.id}>
+                  {tripScreen}
+                </div>
+              </div>
+            ) : openTripView ? tripScreen : tab === "home" ? homeScreen : tab === "trips" ? tripsScreen : statusScreen}
           </main>
           <nav className="tab-bar" aria-label="Main">
             {[
