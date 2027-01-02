@@ -1024,8 +1024,10 @@ export default function AtmosTracker({
   useEffect(() => {
     const PULL_THRESHOLD = 64;
     const onTouchStart = (e) => {
-      const inOverlay = e.target.closest?.(".sheet, .modal-backdrop, .menu-backdrop");
-      if (window.scrollY <= 0 && !refreshing && !inOverlay && document.querySelector(".board-main")) {
+      const inOverlay = e.target.closest?.(".sheet, .modal-backdrop, .menu-backdrop, .receipt-viewer, .legal");
+      // On a wide screen the trip list and the open trip each scroll by themselves.
+      const column = e.target.closest?.(".split-list, .split-open");
+      if (window.scrollY <= 0 && !refreshing && !inOverlay && !(column?.scrollTop > 0) && document.querySelector(".board-main")) {
         touchStartY.current = e.touches[0].clientY;
         pullActive.current = true;
       } else {
@@ -3410,6 +3412,8 @@ function buildYearMonthGroups(source) {
         <Modal title="Beginning balance" onClose={() => setActiveModal(null)}>
           <OpeningBalanceEditor
             openingBalance={openingBalance}
+            logged={balance - (openingBalance?.amount || 0)}
+            firstDate={confirmedTransactions.reduce((first, t) => (t.date && t.date < first ? t.date : first), today)}
             onSave={(ob) => {
               persistOpening(ob);
               setActiveModal(null);
@@ -4443,22 +4447,44 @@ function GoalEditor({ goal, onSave, onCancel }) {
   );
 }
 
-function OpeningBalanceEditor({ openingBalance, onSave, onCancel }) {
-  const [amount, setAmount] = useState(openingBalance?.amount || "");
-  const [asOf, setAsOf] = useState(openingBalance?.asOf || "");
+// Asks for the balance the airline shows today, and works back to the beginning balance, so
+// activity that's already logged isn't counted twice.
+function OpeningBalanceEditor({ openingBalance, logged, firstDate, onSave, onCancel }) {
+  const [shown, setShown] = useState(openingBalance ? String(openingBalance.amount + logged) : "");
+  const [asOf, setAsOf] = useState(openingBalance?.asOf || firstDate);
   const [note, setNote] = useState(openingBalance?.note || "");
+  const filled = shown !== "";
+  const amount = Number(shown) - logged;
+  const short = filled && amount < 0;
   return (
-    <div className="add-card compact">
-      <p className="hint" style={{ margin: 0 }}>
-        A lump-sum balance for activity from before your itemized history &mdash; added straight to your total, and
-        shown as the starting point on the balance chart.
-      </p>
+    <form
+      className="add-card compact"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (filled && !short) onSave(amount ? { amount, asOf, note } : null);
+      }}
+    >
       <label className="field">
-        <span>Balance</span>
-        <input type="number" min="0" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="45000" />
+        <span>Points Alaska or Hawaiian shows right now</span>
+        <input inputMode="numeric" value={shown && Number(shown).toLocaleString()} onChange={(e) => setShown(e.target.value.replace(/\D/g, "").slice(0, 9))} placeholder="0" />
       </label>
+      {short ? (
+        <p className="form-error" role="alert">
+          What you&rsquo;ve logged already adds up to {logged.toLocaleString()} points, which is more than that. Look for a flight logged twice, or points you used that aren&rsquo;t logged yet.
+        </p>
+      ) : (
+        <p className="hint" style={{ margin: 0 }}>
+          {logged !== 0 && filled ? (
+            <>
+              What you&rsquo;ve logged {logged > 0 ? "adds" : "takes away"} {Math.abs(logged).toLocaleString()}, so your beginning balance will be <strong>{amount.toLocaleString()}</strong>.
+            </>
+          ) : (
+            "Anything you've already logged is taken into account, so nothing counts twice."
+          )}
+        </p>
+      )}
       <label className="field">
-        <span>As of</span>
+        <span>Count from</span>
         <input type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} />
       </label>
       <label className="field">
@@ -4466,20 +4492,14 @@ function OpeningBalanceEditor({ openingBalance, onSave, onCancel }) {
         <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Balance before 2025 activity" />
       </label>
       <div className="cta-row">
-        <button
-          className="btn btn-primary btn-sm"
-          onClick={() => {
-            const n = Number(amount);
-            onSave(n ? { amount: n, asOf, note } : null);
-          }}
-        >
+        <button type="submit" className="btn btn-primary btn-sm" disabled={!filled || short}>
           Save
         </button>
-        <button className="btn btn-ghost btn-sm" onClick={onCancel}>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onCancel}>
           Cancel
         </button>
       </div>
-    </div>
+    </form>
   );
 }
 
