@@ -11,7 +11,7 @@ import { matchImport } from "./importMatch";
 import Perks from "./Perks";
 import { addDays, byExpiry, emptyPerks, isActive, left, openPicks, perkReminder } from "./perkRules";
 import { cachedPalette, cachePalette, paletteById, PALETTES } from "./palettes";
-import Welcome from "./Welcome";
+import Welcome, { loadWelcome } from "./Welcome";
 import QuickPoints from "./QuickPoints";
 import { useWide } from "./lib/useWide";
 import { LegalLink } from "./Legal";
@@ -896,7 +896,8 @@ export default function AtmosTracker({
 
       const start = await readJSON("atmos-start", null);
       setHome(start?.home || "");
-      setWelcome(!start && !tx.length && !tr.length && !ob && !ls);
+      const isNew = !start && !tx.length && !tr.length && !ob && !ls;
+      setWelcome(isNew && ((await loadWelcome()) || {}));
       setLoaded(true);
     } catch {
       setLoadError(true);
@@ -3206,7 +3207,7 @@ function buildYearMonthGroups(source) {
         </>
       )}
 
-      {loaded && welcome && <Welcome name={user?.fullName} today={today} onFinish={finishWelcome} />}
+      {loaded && welcome && <Welcome name={user?.fullName} today={today} draft={welcome.a ? welcome : null} onFinish={finishWelcome} />}
 
       {building && (
         <TripBuilder

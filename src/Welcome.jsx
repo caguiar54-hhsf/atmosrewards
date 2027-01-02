@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { ArrowRight, Check, ClipboardPaste, Copy } from "lucide-react";
 import { searchAirports } from "./airports";
 import { mailAddress, MAIL_DOMAIN } from "./mailbox";
@@ -42,11 +42,54 @@ export function startingData({ points, status, lifetime, tier, airline }, today)
   };
 }
 
+// Answers are kept as they're typed, so closing the app halfway doesn't lose them.
+const DRAFT = "atmos-welcome";
+const WEEK = 7 * 86400000;
+export async function loadWelcome() {
+  try {
+    return JSON.parse((await window.storage.get(DRAFT))?.value || "null");
+  } catch {
+    return null;
+  }
+}
+function useDraft(draft) {
+  const timer = useRef(null);
+  const saving = useRef(Promise.resolve());
+  const latest = useRef(draft);
+  const opened = useRef(JSON.stringify(draft));
+  latest.current = draft;
+  const text = JSON.stringify(draft);
+  const save = () => {
+    clearTimeout(timer.current);
+    timer.current = null;
+    const value = JSON.stringify({ ...latest.current, at: Date.now() });
+    saving.current = saving.current.then(() => window.storage.set(DRAFT, value)).catch(() => {});
+  };
+  useEffect(() => {
+    if (text === opened.current) return;
+    opened.current = "";
+    timer.current = setTimeout(save, 500);
+    return () => clearTimeout(timer.current);
+  }, [text]);
+  useEffect(() => {
+    const leaving = () => document.visibilityState === "hidden" && timer.current && save();
+    document.addEventListener("visibilitychange", leaving);
+    return () => document.removeEventListener("visibilitychange", leaving);
+  }, []);
+  // Waits for a save that's still on its way, so it can't come back afterwards.
+  return () => {
+    clearTimeout(timer.current);
+    timer.current = null;
+    saving.current.then(() => window.storage.delete(DRAFT)).catch(() => {});
+  };
+}
+
 // Three short steps for someone new. Every answer can be skipped.
-export default function Welcome({ name, today, onFinish }) {
-  const [step, setStep] = useState(0);
-  const [a, setA] = useState({ points: "", status: "", lifetime: "", tier: 0, home: "", airline: "atmos" });
-  const [airport, setAirport] = useState("");
+export default function Welcome({ name, today, draft, onFinish }) {
+  // After a week the numbers may have changed, so go back to them with the answers filled in.
+  const [step, setStep] = useState(draft ? (Date.now() - draft.at > WEEK ? Math.min(draft.step, 1) : draft.step) : 0);
+  const [a, setA] = useState({ points: "", status: "", lifetime: "", tier: 0, home: "", airline: "atmos", ...draft?.a });
+  const [airport, setAirport] = useState(draft?.airport || "");
   const [address, setAddress] = useState("");
   const [copied, setCopied] = useState(false);
   const rule = AIRLINES[a.airline]; // none for Atmos
@@ -54,7 +97,11 @@ export default function Welcome({ name, today, onFinish }) {
   const year = rule?.year ? Math.max(rule.year, Number(today.slice(0, 4))) : today.slice(0, 4);
   const set = (patch) => setA((prev) => ({ ...prev, ...patch }));
   const found = airport && !a.home ? searchAirports(airport).slice(0, 4) : [];
-  const finish = (next) => onFinish({ ...startingData(a, today), home: a.home }, next);
+  const clearDraft = useDraft({ step, a, airport });
+  const finish = (next) => {
+    clearDraft();
+    onFinish({ ...startingData(a, today), home: a.home }, next);
+  };
 
   useEffect(() => {
     if (step === 3 && MAIL_DOMAIN) mailAddress().then(setAddress).catch(() => {});
@@ -206,7 +253,10 @@ export default function Welcome({ name, today, onFinish }) {
         </button>
         <div className="welcome-back">
           {step === 0 ? (
-            <button className="link-btn" onClick={() => onFinish(null)}>
+            <button className="link-btn" onClick={() => {
+                clearDraft();
+                onFinish(null);
+              }}>
               Skip for now
             </button>
           ) : (
