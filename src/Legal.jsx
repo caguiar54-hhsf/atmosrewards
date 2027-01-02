@@ -12,7 +12,7 @@ const PAGES = {
     lead: "Kōlea is a free trip and points tracker run by one person, Cory Aguiar, in Hilo, Hawaiʻi. This page says what it keeps about you, who can see it and how to have it deleted.",
     parts: [
       ["What Kōlea keeps", [
-        "Your name and email address, and your password in a scrambled form that nobody can read.",
+        "Your name and email address, a profile photo if you add one, and your password in a scrambled form that nobody can read.",
         "What you add: trips, flights, seats, confirmation and ticket numbers, hotels, cars, points, status, perks, credits and costs.",
         "Receipts you attach. Photos are saved again without the location your camera may have added.",
         "Trip emails you forward to your private Kōlea address, and any extra senders you allow. A waiting email is removed from Kōlea once you add or dismiss it.",

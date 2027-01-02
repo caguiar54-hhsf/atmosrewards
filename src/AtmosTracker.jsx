@@ -15,6 +15,7 @@ import Welcome, { loadWelcome } from "./Welcome";
 import QuickPoints from "./QuickPoints";
 import { useWide } from "./lib/useWide";
 import { LegalLink } from "./Legal";
+import { loadPhoto, savePhoto, squarePhoto } from "./lib/profile";
 import { ShareTrip } from "./SharedTrip";
 import { dropHeldTrip, heldTrip, onHeldTrip, sharedPlans } from "./shareTrip";
 import { timelineFor } from "./timeline";
@@ -734,13 +735,14 @@ const noop = async () => {
 };
 
 export default function AtmosTracker({
-  user = { email: "you@example.com", fullName: "You", avatarUrl: null },
+  user: account = { email: "you@example.com", fullName: "You" },
   onSignOut = noop,
   onDeleteAccount = noop,
   onUpdateProfile = noop,
   onChangePassword = noop,
-  onUploadAvatar = noop,
 }) {
+  const [photo, setPhoto] = useState(null);
+  const user = { ...account, avatarUrl: photo };
   const [loaded, setLoaded] = useState(false);
   const [transactions, setTransactions] = useState([]);
   const [goals, setGoals] = useState([]);
@@ -898,6 +900,7 @@ export default function AtmosTracker({
       setCredits(migratedCredits);
 
       const start = await readJSON("atmos-start", null);
+      setPhoto(await loadPhoto());
       setHome(start?.home || "");
       const isNew = !start && !tx.length && !tr.length && !ob && !ls;
       setWelcome(isNew && ((await loadWelcome()) || {}));
@@ -3319,9 +3322,12 @@ function buildYearMonthGroups(source) {
         <Modal title="Profile" onClose={() => setActiveModal(null)}>
           <ProfileEditor
             user={user}
-            onUploadAvatar={onUploadAvatar}
             onSave={async (p) => {
-              await onUpdateProfile(p);
+              if (p.photo !== photo) {
+                await savePhoto(p.photo);
+                setPhoto(p.photo);
+              }
+              if (p.fullName !== user.fullName) await onUpdateProfile({ fullName: p.fullName });
               setActiveModal(null);
             }}
             onCancel={() => setActiveModal(null)}
@@ -4101,51 +4107,63 @@ function buildYearMonthGroups(source) {
   );
 }
 
-function ProfileEditor({ user, onSave, onUploadAvatar, onCancel }) {
-  const [fullName, setFullName] = useState(user?.fullName || "");
-  const [avatarUrl, setAvatarUrl] = useState(user?.avatarUrl || null);
-  const [uploading, setUploading] = useState(false);
+function ProfileEditor({ user, onSave, onCancel }) {
+  const [fullName, setFullName] = useState(user.fullName || "");
+  const [photo, setPhoto] = useState(user.avatarUrl);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const fileRef = useRef(null);
 
-  const handleFile = async (file) => {
+  const pick = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // so the same photo can be picked again
     if (!file) return;
-    setUploading(true);
     setError("");
     try {
-      const url = await onUploadAvatar(file);
-      if (url) setAvatarUrl(url);
-    } catch (e) {
-      setError("Couldn't upload that image.");
+      setPhoto(await squarePhoto(file));
+    } catch (err) {
+      setError(err.message);
     }
-    setUploading(false);
+  };
+  const save = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await onSave({ fullName, photo });
+    } catch {
+      setError("Your profile didn't save. Check your connection and try again.");
+      setBusy(false);
+    }
   };
 
   return (
     <div className="add-card compact">
       <div className="avatar-row">
-        <AvatarCircle user={{ fullName, avatarUrl }} size={56} />
-        <button className="btn btn-ghost btn-sm" onClick={() => fileRef.current?.click()} disabled={uploading}>
-          <Camera size={13} /> {uploading ? "Uploading..." : "Change photo"}
+        <AvatarCircle user={{ fullName, avatarUrl: photo }} size={56} />
+        <button className="btn btn-ghost btn-sm" onClick={() => fileRef.current?.click()} disabled={busy}>
+          <Camera size={13} /> {photo ? "Change photo" : "Add a photo"}
         </button>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="image/*"
-          style={{ display: "none" }}
-          onChange={(e) => handleFile(e.target.files?.[0])}
-        />
+        {photo && (
+          <button className="link-btn" onClick={() => setPhoto(null)} disabled={busy}>
+            Remove
+          </button>
+        )}
+        <input ref={fileRef} type="file" accept="image/*" aria-label="Profile photo" style={{ display: "none" }} onChange={pick} />
       </div>
-      {error && <p className="hint" style={{ color: "var(--danger)" }}>{error}</p>}
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
       <label className="field">
         <span>Display name</span>
         <input value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Your name" />
       </label>
       <div className="cta-row">
-        <button className="btn btn-primary btn-sm" onClick={() => onSave({ fullName, avatarUrl })}>
+        <button className="btn btn-primary btn-sm" onClick={save} disabled={busy}>
           Save
         </button>
-        <button className="btn btn-ghost btn-sm" onClick={onCancel}>
+        <button className="btn btn-ghost btn-sm" onClick={onCancel} disabled={busy}>
           Cancel
         </button>
       </div>

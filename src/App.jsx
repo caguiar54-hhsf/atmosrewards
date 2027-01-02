@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { supabase } from "./lib/supabaseClient";
 import { installStorageShim } from "./lib/storageShim";
 import { forgetAll, hasSignIn, isOffline, lastUser, rememberUser } from "./lib/offline";
-import { deriveUser, updateProfile, changePassword, uploadAvatar } from "./lib/profile";
+import { deriveUser, updateProfile, changePassword } from "./lib/profile";
 import { deleteAccount } from "./lib/deleteAccount";
 import Auth from "./Auth";
 import AtmosTracker from "./AtmosTracker";
@@ -68,7 +68,6 @@ export default function App() {
       onDeleteAccount={deleteAccount}
       onUpdateProfile={(p) => updateProfile(p)}
       onChangePassword={(newPassword) => changePassword(newPassword)}
-      onUploadAvatar={(file) => uploadAvatar(file)}
     />
   );
 }
