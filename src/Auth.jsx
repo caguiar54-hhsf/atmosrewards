@@ -1,5 +1,6 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { LEGAL_DATE, LegalLink } from "./Legal";
+import { heldTrip, onHeldTrip } from "./shareTrip";
 import { supabase } from "./lib/supabaseClient";
 
 // mode: 'signin' | 'signup' | 'forgot' | 'reset'
@@ -96,6 +97,9 @@ export default function Auth({ mode: initialMode = "signin" }) {
     }
   };
 
+  const [waiting, setWaiting] = useState(heldTrip); // a shared trip to add once they're in
+  useEffect(() => onHeldTrip(() => setWaiting(heldTrip())), []);
+
   const switchMode = (next) => {
     setMode(next);
     reset();
@@ -115,6 +119,7 @@ export default function Auth({ mode: initialMode = "signin" }) {
         <div>
           <h1>Kōlea</h1>
           <p className="label">{titles[mode]}</p>
+          {waiting && mode !== "reset" && <p className="auth-waiting">{waiting.name} will be ready to add once you&rsquo;re in.</p>}
         </div>
 
         {status === "done" ? (

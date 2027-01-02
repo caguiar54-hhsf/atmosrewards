@@ -1116,3 +1116,21 @@ body { margin: 0; background: var(--bg); }
 .delete-account p { margin: 0; line-height: 1.5; }
 .delete-account strong { overflow-wrap: anywhere; }
 .app-root .btn-danger { background: var(--danger); color: var(--bg); }
+
+/* ---------- sharing a trip ---------- */
+.shared-page { position: fixed; inset: 0; z-index: 190; overflow-y: auto; overscroll-behavior: contain; background: var(--bg); outline: none; }
+.shared-page .stack { padding-bottom: 130px; }
+.shared-foot { position: fixed; z-index: 2; left: 50%; bottom: 0; width: 100%; max-width: 560px; transform: translateX(-50%); padding: 26px 20px calc(18px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(transparent, var(--bg) 30%); text-align: center; }
+.shared-foot .save-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; }
+.shared-foot .hint { margin: 8px 0 0; text-align: center; }
+.shared-page .plans .plan:first-child { padding-top: 0; border-top: 0; }
+.share-trip { display: flex; flex-direction: column; gap: 16px; }
+.share-list { display: flex; flex-direction: column; gap: 14px; line-height: 1.5; }
+.share-list ul { margin: 4px 0 0; padding-left: 20px; }
+.share-list p { margin: 4px 0 0; color: var(--muted); }
+.share-plans { display: flex; align-items: center; gap: 12px; min-height: 46px; font-size: 16px; }
+.share-plans input { width: 22px; height: 22px; accent-color: var(--accent); }
+.share-trip .btn-row > .btn { flex: 1; }
+.auth-waiting { margin: 8px 0 0; font-size: 15px; line-height: 1.45; color: var(--accent-text); }
+.shared-flights { margin: 0; list-style: none; }
+.shared-flights li { display: grid; grid-template-columns: 7em 1fr auto; gap: 10px; align-items: baseline; font-size: 15px; }

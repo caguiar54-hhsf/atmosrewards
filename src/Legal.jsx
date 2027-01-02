@@ -20,6 +20,7 @@ const PAGES = {
       ["What it's used for", "Showing you your own trips, points, status and costs, and letting you sign in. Kōlea has no ads and no visitor tracking. Your information is never sold."],
       ["Who can see it", [
         "Other people using Kōlea can't see your account.",
+        "If you share a trip, anyone with that link can see its name, your first name, the flights and, if you include them, your hotel, car and events. Costs, points, seats, confirmation codes and ticket numbers aren't in it.",
         "Cory runs the app, so he's able to reach what's stored. He only looks when it's needed to fix a problem, keep the app safe or answer something you asked.",
         "It would also be shared if the law required it.",
       ]],

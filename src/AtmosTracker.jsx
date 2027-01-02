@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { ArrowLeft, Scale, FileText, Image as ImageIcon, CloudOff, ReceiptText, Receipt, Layers, Gift, Palette, Mail, CalendarPlus, ChevronRight, Plus, Trash2, X, Award, Loader2, Sparkles, Upload, Check, Pencil, ChevronDown, Menu, LogOut, User, Camera, KeyRound, Plane, Search, Download, Star, MapPin, Briefcase, CreditCard, Sun, Moon, Route, Ruler } from "lucide-react";
+import { ArrowLeft, Share, Scale, FileText, Image as ImageIcon, CloudOff, ReceiptText, Receipt, Layers, Gift, Palette, Mail, CalendarPlus, ChevronRight, Plus, Trash2, X, Award, Loader2, Sparkles, Upload, Check, Pencil, ChevronDown, Menu, LogOut, User, Camera, KeyRound, Plane, Search, Download, Star, MapPin, Briefcase, CreditCard, Sun, Moon, Route, Ruler } from "lucide-react";
 import { BoardingPass, FlightArc, Modal, RouteMap, TierGauge, Trend } from "./ui";
 import { AIRPORTS, autoDescription, cityOf, searchAirports } from "./airports";
 import TripBuilder, { homeAirport as homeFrom, makeEstimator } from "./TripBuilder";
@@ -15,6 +15,9 @@ import Welcome, { loadWelcome } from "./Welcome";
 import QuickPoints from "./QuickPoints";
 import { useWide } from "./lib/useWide";
 import { LegalLink } from "./Legal";
+import { ShareTrip } from "./SharedTrip";
+import { dropHeldTrip, heldTrip, onHeldTrip, sharedPlans } from "./shareTrip";
+import { timelineFor } from "./timeline";
 import DeleteAccount from "./DeleteAccount";
 import SideRail, { SHEET_PAGES } from "./SideRail";
 import OtherPrograms, { ProgramForm } from "./OtherPrograms";
@@ -1025,7 +1028,7 @@ export default function AtmosTracker({
   useEffect(() => {
     const PULL_THRESHOLD = 64;
     const onTouchStart = (e) => {
-      const inOverlay = e.target.closest?.(".sheet, .modal-backdrop, .menu-backdrop, .receipt-viewer, .legal");
+      const inOverlay = e.target.closest?.(".sheet, .modal-backdrop, .menu-backdrop, .receipt-viewer, .legal, .shared-page");
       // On a wide screen the trip list and the open trip each scroll by themselves.
       const column = e.target.closest?.(".split-list, .split-open");
       if (window.scrollY <= 0 && !refreshing && !inOverlay && !(column?.scrollTop > 0) && document.querySelector(".board-main")) {
@@ -1876,31 +1879,6 @@ function buildYearMonthGroups(source) {
       lands: fmtTime(l.arrives),
       dayShift: flightTimes({ ...l, origin: l.from, destination: l.to })?.days || 0,
     }));
-  // The trip hour by hour for the pass on Home and on the trip page. The Trips list keeps the short
-  // version, and so does a trip with no times saved.
-  const timelineFor = (v) => {
-    if (!v.legs.some((l) => l.departs || l.arrives)) return null;
-    const flights = v.legs.map((l) => ({ ...l, origin: l.from, destination: l.to, flightNumber: l.flight }));
-    return flights.map((f, i) => {
-      const times = flightTimes(f);
-      const wait = layover(f, flights[i + 1]);
-      return {
-        key: f.id,
-        day:
-          isValidISODate(f.date) && f.date !== flights[i - 1]?.date
-            ? new Date(f.date + "T00:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })
-            : "",
-        leaves: fmtTime(f.departs),
-        lands: fmtTime(f.arrives),
-        from: cityOf(f.origin) || f.origin,
-        to: cityOf(f.destination) || f.destination,
-        note: [f.flightNumber, times && fmtLength(times.minutes)].filter(Boolean).join(", "),
-        dayShift: times?.days || 0,
-        seat: f.seat,
-        wait: wait ? fmtLength(wait) : "",
-      };
-    });
-  };
   // "Next trip, leaves Jan 5 at 8:29 am". Once you're on the way, it moves on to the next flight.
   const nextTripTag = (v) => {
     const flight = v.items.find((t) => t.planned && t.departs && t.date >= today);
@@ -1953,11 +1931,13 @@ function buildYearMonthGroups(source) {
   // upcoming ones, and any upcoming ones that were removed.
   const saveTripForm = ({ tripId, tripPatch, entries, removedIds }) => {
     let id = tripId;
+    const plans = (building?.shared?.plans || []).map((p) => ({ id: uid(), ...p }));
     if (tripId === "new") {
       id = uid();
-      persistTrips([...trips, { id, ...tripPatch }]);
-    } else if (tripId && Object.keys(tripPatch).length) {
-      updateTrip(tripId, tripPatch);
+      persistTrips([...trips, { id, ...tripPatch, ...(plans.length ? { plans } : {}) }]);
+    } else if (tripId && (Object.keys(tripPatch).length || plans.length)) {
+      const had = trips.find((t) => t.id === tripId)?.plans || [];
+      updateTrip(tripId, { ...tripPatch, ...(plans.length ? { plans: [...had, ...plans] } : {}) });
     }
     const changes = new Map(entries.filter((e) => e.id).map((e) => [e.id, e]));
     const removed = new Set(removedIds);
@@ -1970,6 +1950,24 @@ function buildYearMonthGroups(source) {
     showToast(tripId === "new" ? "Trip added" : "Saved");
     if (id && id !== openTripId) openTrip(id);
   };
+
+  // A trip someone shared: it opens in the trip form to look over, like a forwarded email does.
+  const takeShared = useRef(null);
+  takeShared.current = () => {
+    if (!loaded || welcome) return; // picked up once setup is done
+    const shared = heldTrip();
+    dropHeldTrip();
+    if (!shared) return;
+    setMenuOpen(false);
+    setActiveModal(null);
+    if (shared.legs.length) return setBuilding({ tripId: "new", shared });
+    const id = uid();
+    persistTrips([...trips, { id, name: shared.name, plans: shared.plans.map((p) => ({ id: uid(), ...p })) }]);
+    showToast("Trip added");
+    openTrip(id);
+  };
+  useEffect(() => takeShared.current(), [loaded, welcome]);
+  useEffect(() => onHeldTrip(() => takeShared.current()), []);
 
   const tripTags = (trip) => {
     const made = creditsForTrip(trip.id);
@@ -2668,6 +2666,11 @@ function buildYearMonthGroups(source) {
             <CalendarPlus size={16} /> Add trip to calendar
           </button>
         )}
+        {(openTripView.legs.length > 0 || sharedPlans(openTripView.trip).length > 0) && (
+          <button className="btn btn-ghost" onClick={() => setActiveModal(`share-${openTripView.trip.id}`)}>
+            <Share size={16} /> Share trip
+          </button>
+        )}
         {openTripView.items.filter((t) => t.planned).map((t, i, list) => renderPlannedRow(t, list[i - 1]))}
         {openTripView.items.some((t) => !t.planned) && (
           <div className="log-list">{openTripView.items.filter((t) => !t.planned).map((t) => renderActivityRow(t))}</div>
@@ -3214,6 +3217,7 @@ function buildYearMonthGroups(source) {
           home={home}
           initialTripId={building.tripId}
           initialEmail={building.mail?.text}
+          shared={building.shared}
           trips={trips}
           transactions={transactions}
           today={today}
@@ -3323,6 +3327,10 @@ function buildYearMonthGroups(source) {
             onCancel={() => setActiveModal(null)}
           />
         </Modal>
+      )}
+
+      {activeModal?.startsWith("share-") && openTripView && (
+        <ShareTrip trip={openTripView.trip} legs={openTripView.legs} from={(user.fullName || "").trim().split(/\s+/)[0]} onClose={() => setActiveModal(null)} />
       )}
 
       {activeModal === "deleteAccount" && (

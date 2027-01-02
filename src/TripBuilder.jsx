@@ -71,10 +71,10 @@ export function homeAirport(trips, transactions) {
 let nextKey = 1;
 const makeLeg = (leg) => ({ key: nextKey++, date: "", flightNumber: "", fareClass: "", seat: "", departs: "", arrives: "", distance: 0, points: null, ...leg });
 
-export default function TripBuilder({ home: savedHome = "", initialTripId, initialEmail, trips, transactions, today, method, routes, main = "atmos", programs = [], onSave, onClose, onOther }) {
+export default function TripBuilder({ home: savedHome = "", initialTripId, initialEmail, shared, trips, transactions, today, method, routes, main = "atmos", programs = [], onSave, onClose, onOther }) {
   const [tripId, setTripId] = useState(initialTripId); // "new", "" for none, or a trip's id
-  const [name, setName] = useState("");
-  const [legs, setLegs] = useState([]);
+  const [name, setName] = useState(shared?.name || "");
+  const [legs, setLegs] = useState(() => (shared?.legs || []).map((l) => makeLeg({ origin: l.from, destination: l.to, date: l.date, flightNumber: l.flight, departs: l.departs, arrives: l.arrives })));
   const [removedIds, setRemovedIds] = useState([]);
   // null means untouched, so an existing trip keeps what it has
   const [paid, setPaid] = useState(null);
@@ -100,13 +100,13 @@ export default function TripBuilder({ home: savedHome = "", initialTripId, initi
       .sort((a, b) => (a.date < b.date ? 1 : -1))[0];
     return last ? last.destination : home;
   }, []);
-  const [draft, setDraft] = useState({ from: startFrom, to: "" }); // the flight being picked, or null
+  const [draft, setDraft] = useState(shared?.legs.length ? null : { from: startFrom, to: "" }); // the flight being picked, or null
   const [field, setField] = useState("to");
   const [openLeg, setOpenLeg] = useState(null);
   const [pasting, setPasting] = useState(false);
   const [emailText, setEmailText] = useState("");
   const [emailError, setEmailError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState(shared ? `From ${shared.from || "a friend"}. Check the flights, add your own seats and fare, then save.${shared.plans.length ? ` ${shared.plans.map((p) => p.name).join(" and ")} will be added too.` : ""}` : "");
   const [error, setError] = useState("");
   const [confirmDupes, setConfirmDupes] = useState(false);
   const toRef = useRef(null);
